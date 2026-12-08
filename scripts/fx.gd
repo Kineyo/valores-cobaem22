@@ -1,10 +1,7 @@
 extends Node
 
-## Autoload: Fx
-## Sistema de efectos de retroalimentación ("game feel"):
-## Sacudida de cámara (shake), hitstop, textos flotantes y partículas de impacto.
-
 const FONT_OUTLINE := Color(0.07, 0.06, 0.13, 1.0)
+const MAX_PARTICLE_POOL := 24
 
 var _shake_strength: float = 0.0
 var _shake_decay: float = 0.0
@@ -12,6 +9,7 @@ var _camera: Camera2D
 var _fade_gradient: Gradient
 var _hitstop_id: int = 0
 var _recent_texts: Array[Dictionary] = []
+var _particle_pool: Array[CPUParticles2D] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -27,7 +25,6 @@ func _process(delta: float) -> void:
 		_camera = null
 		return
 	_shake_strength = maxf(0.0, _shake_strength - _shake_decay * delta)
-	# Redondeo a píxeles enteros para mantener la coherencia del estilo pixel art
 	_camera.offset = Vector2(
 		randf_range(-_shake_strength, _shake_strength),
 		randf_range(-_shake_strength, _shake_strength)
@@ -36,7 +33,6 @@ func _process(delta: float) -> void:
 		_camera.offset = Vector2.ZERO
 		_camera = null
 
-## Aplica sacudida sísmica a la cámara 2D activa
 func shake(strength: float = 4.0, duration: float = 0.25) -> void:
 	if not is_inside_tree() or get_viewport() == null:
 		return
@@ -50,7 +46,6 @@ func shake(strength: float = 4.0, duration: float = 0.25) -> void:
 		_shake_strength = strength
 		_shake_decay = strength / maxf(duration, 0.01)
 
-## Pausa brevemente la escala de tiempo para acentuar el impacto de un golpe
 func hitstop(duration: float = 0.06, time_scale: float = 0.05) -> void:
 	if not is_inside_tree() or get_tree() == null:
 		return
@@ -58,7 +53,7 @@ func hitstop(duration: float = 0.06, time_scale: float = 0.05) -> void:
 	var current_id := _hitstop_id
 	Engine.time_scale = time_scale
 	await get_tree().create_timer(duration, true, false, true).timeout
-	if _hitstop_id == current_id:
+	if is_instance_valid(self) and _hitstop_id == current_id:
 		Engine.time_scale = 1.0
 
 func reset_time_scale() -> void:
@@ -67,19 +62,22 @@ func reset_time_scale() -> void:
 
 func _exit_tree() -> void:
 	reset_time_scale()
+	for p in _particle_pool:
+		if is_instance_valid(p):
+			if p.is_inside_tree():
+				p.queue_free()
+			else:
+				p.free()
+	_particle_pool.clear()
 
-## Retroalimentación háptica breve y segura solo en dispositivos móviles reales
 func vibrate_mobile(duration_ms: int = 18) -> void:
-	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
-	var is_headless := (DisplayServer.get_name() == "headless") if gs == null else (bool(gs.call("is_headless_runtime")) if gs.has_method("is_headless_runtime") else DisplayServer.get_name() == "headless")
-	if is_headless:
+	if DisplayServer.get_name() == "headless":
 		return
 	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		Input.vibrate_handheld(clampi(duration_ms, 8, 80))
 
-## Crea un texto flotante emergente con animación ascendente (ej. "¡Respeto!")
 func floating_text(parent: Node, pos: Vector2, text: String, color: Color = Color.WHITE, size: int = 14) -> void:
-	if parent == null:
+	if parent == null or not is_instance_valid(parent):
 		return
 	var now_sec := float(Time.get_ticks_msec()) * 0.001
 	var kept: Array[Dictionary] = []
@@ -126,17 +124,48 @@ func floating_text(parent: Node, pos: Vector2, text: String, color: Color = Colo
 	tw.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.55)
 	tw.chain().tween_callback(label.queue_free)
 
-## Genera un estallido de partículas pixel art de un solo disparo
+func _acquire_particles(parent: Node) -> CPUParticles2D:
+	var p: CPUParticles2D = null
+	while not _particle_pool.is_empty():
+		var candidate: CPUParticles2D = _particle_pool.pop_back()
+		if is_instance_valid(candidate):
+			p = candidate
+			break
+	if p == null:
+		p = CPUParticles2D.new()
+		p.one_shot = true
+		p.direction = Vector2.UP
+		p.color_ramp = _fade_gradient
+		p.z_index = 40
+		p.finished.connect(_on_particle_finished.bind(p))
+	p.emitting = false
+	if p.get_parent() != parent:
+		if p.get_parent() != null:
+			p.get_parent().remove_child(p)
+		parent.add_child(p)
+	return p
+
+func _on_particle_finished(p: CPUParticles2D) -> void:
+	if not is_instance_valid(p):
+		return
+	p.emitting = false
+	if p.get_parent() != null:
+		p.get_parent().remove_child(p)
+	if not is_inside_tree() or is_queued_for_deletion():
+		p.free()
+		return
+	if _particle_pool.size() < MAX_PARTICLE_POOL:
+		_particle_pool.append(p)
+	else:
+		p.free()
+
 func burst(parent: Node, pos: Vector2, color: Color, amount: int = 14, speed: float = 140.0) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
-	var p := CPUParticles2D.new()
-	p.one_shot = true
-	p.emitting = false
+	var p := _acquire_particles(parent)
 	p.amount = amount
 	p.lifetime = 0.55
 	p.explosiveness = 1.0
-	p.direction = Vector2.UP
 	p.spread = 180.0
 	p.gravity = Vector2(0, 420)
 	p.initial_velocity_min = speed * 0.5
@@ -144,26 +173,17 @@ func burst(parent: Node, pos: Vector2, color: Color, amount: int = 14, speed: fl
 	p.scale_amount_min = 2.0
 	p.scale_amount_max = 4.0
 	p.color = color
-	p.color_ramp = _fade_gradient
-	p.z_index = 40
-	parent.add_child(p)
 	p.global_position = pos
+	p.restart()
 	p.emitting = true
-	p.finished.connect(p.queue_free)
-	# Respaldo seguro como tween hijo de p (se destruye automáticamente si p es liberado)
-	p.create_tween().tween_interval(p.lifetime + 0.15).finished.connect(p.queue_free)
 
-## Partículas ascendentes suaves de alivio y calma
 func calm_burst(parent: Node, pos: Vector2, color: Color = Color(0.55, 0.96, 0.85), amount: int = 8, speed: float = 95.0) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
-	var p := CPUParticles2D.new()
-	p.one_shot = true
-	p.emitting = false
+	var p := _acquire_particles(parent)
 	p.amount = amount
 	p.lifetime = 0.55
 	p.explosiveness = 0.85
-	p.direction = Vector2.UP
 	p.spread = 70.0
 	p.gravity = Vector2(0, -120)
 	p.initial_velocity_min = speed * 0.45
@@ -171,10 +191,6 @@ func calm_burst(parent: Node, pos: Vector2, color: Color = Color(0.55, 0.96, 0.8
 	p.scale_amount_min = 2.0
 	p.scale_amount_max = 3.5
 	p.color = color
-	p.color_ramp = _fade_gradient
-	p.z_index = 40
-	parent.add_child(p)
 	p.global_position = pos
+	p.restart()
 	p.emitting = true
-	p.finished.connect(p.queue_free)
-	p.create_tween().tween_interval(p.lifetime + 0.15).finished.connect(p.queue_free)

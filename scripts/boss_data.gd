@@ -1,16 +1,14 @@
 extends RefCounted
 class_name BossData
 
-## Catálogo de Jefes Finales, escalado de HP por dificultad y compañeros rescatados (CEMSaD 22 ENTHAVI).
-
 enum BossType {
-	APATIA,        ## Nivel 1: Sombra de la Apatía (Acceso / Lab. D)
-	DESPERDICIO,   ## Nivel 2: Troll del Desperdicio (Edif. A - Cafetería)
-	INTOLERANCIA,  ## Nivel 3: Sombra de la Intolerancia (Plaza Cívica)
-	CIBERACOSO,    ## Nivel 4: Espectro del Ciberacoso (Edif. B - Biblioteca)
-	PLAGIO,        ## Nivel 5: Titán del Plagio (Edif. C - Taller Cómputo)
-	BULLYING,      ## Nivel 6: Coloso del Bullying (Cancha Usos Múltiples - Danmaku)
-	DESINTERES     ## Jefe de Salón: Maestro Desinterés
+	APATIA,
+	DESPERDICIO,
+	INTOLERANCIA,
+	CIBERACOSO,
+	PLAGIO,
+	BULLYING,
+	DESINTERES
 }
 
 const RESCUE_STUDENTS_DATA := [
@@ -123,7 +121,7 @@ const BOSS_DATA := {
 			"Si no impongo miedo, luego me dejan fuera a mí.",
 			"Hace tiempo que nadie se sienta tranquilo conmigo en gradas."
 		],
-		"redeemed_dialog": "Empujaba para tapar lo solo que llegaba cada mañana. Hoy prefiero abrir la duela para todos.",
+		"redeemed_dialog": "Empujaba para tapar lo solo que llegaba cada mañana. Hoy prefiero abrir la cancha para todos.",
 		"attack_names": [
 			"Ruleta de Presión",
 			"Doble Espiral",
@@ -139,14 +137,14 @@ const BOSS_DATA := {
 		"color": Color(0.55, 0.58, 0.62),
 		"accent_color": Color(0.88, 0.92, 0.98),
 		"virtue": "Escucha Presente",
-		"intro_dialog": "No interrumpas, alumno, hoy tengo demasiadas actas y papeleo pendiente.",
-		"intro_dialog_f": "No interrumpas, alumna, hoy tengo demasiadas actas y papeleo pendiente.",
+		"intro_dialog": "Ahorita no puedo atenderte, alumno; traigo encima las planeaciones, las listas de asistencia y los reportes.",
+		"intro_dialog_f": "Ahorita no puedo atenderte, alumna; traigo encima las planeaciones, las listas de asistencia y los reportes.",
 		"mid_dialogs": [
-			"Creí que era cosa pasajera entre estudiantes.",
-			"Tener el escritorio limpio no sirve si el aula está tensa."
+			"Creí que era una discusión pasajera entre estudiantes.",
+			"Tener las listas al día no sirve de nada si el grupo está tenso."
 		],
-		"redeemed_dialog": "Callar ante la burla también pesa. Desde hoy quien pida apoyo en clase será escuchado.",
-		"attack_names": ["Mirada Distante", "Pila de Actas"],
+		"redeemed_dialog": "Callar ante la burla también pesa. Desde hoy, quien pida apoyo en clase será escuchado.",
+		"attack_names": ["Mirada Distante", "Pila de Reportes"],
 	}
 }
 

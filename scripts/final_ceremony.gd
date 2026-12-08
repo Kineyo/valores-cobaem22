@@ -1,10 +1,6 @@
 extends Node2D
 class_name FinalCeremony
 
-## Escena Final de Ceremonia en la Cancha de Usos Múltiples (CEMSaD 22 ENTHAVI).
-## Reúne a los alumnos rescatados y al Coordinador en el podio mientras
-## suena el himno institucional, culminando con la entrega de medalla y el mensaje final.
-
 signal restart_requested
 signal menu_requested
 signal ceremony_completed
@@ -22,8 +18,8 @@ const SFX_VICTORY_PATH := "res://assets/audio/victoria.wav"
 const SFX_BLIP_PATH := "res://assets/audio/ataque.wav"
 const THEME_PATH := "res://themes/pixel_theme.tres"
 
-const FINAL_EXEMPLARY_TEXT := "Felicidades, hoy celebramos tu ejemplo junto a todo el plantel. Ahora eres un alumno ejemplar. Gracias por jugar."
-const FINAL_EXEMPLARY_TEXT_F := "Felicidades, hoy celebramos tu ejemplo junto a todo el plantel. Ahora eres una alumna ejemplar. Gracias por jugar."
+const FINAL_EXEMPLARY_TEXT := "Felicidades. Hoy celebramos tu ejemplo junto a todo el plantel. Ahora eres un alumno ejemplar. Gracias por jugar."
+const FINAL_EXEMPLARY_TEXT_F := "Felicidades. Hoy celebramos tu ejemplo junto a todo el plantel. Ahora eres una alumna ejemplar. Gracias por jugar."
 
 const PODIUM_POS := Vector2(1144, 368)
 const COORDINATOR_POS := Vector2(1180, 360)
@@ -49,13 +45,13 @@ const COORDINATOR_SPEECH_F: Array[String] = [
 const DIRECTOR_SPEECH: Array[String] = COORDINATOR_SPEECH
 
 const RESCUED_STUDENTS_DATA: Array[Dictionary] = [
-	{ "name": "Mateo", "primary": "res://assets/characters/mateo_laboratorio/idle.png", "fallback": "res://assets/characters/mateo_laboratorio/idle.png", "pos": Vector2(700, 285), "cheer": "Gracias por ayudarnos, amigo.", "cheer_f": "Gracias por ayudarnos, amiga." },
-	{ "name": "María", "primary": "res://assets/characters/maria_cafeteria/idle.png", "fallback": "res://assets/characters/maria_cafeteria/idle.png", "pos": Vector2(780, 285), "cheer": "Paz en todo el plantel.", "cheer_f": "Paz en todo el plantel." },
-	{ "name": "Valeria", "primary": "res://assets/characters/valeria_plaza/idle.png", "fallback": "res://assets/characters/valeria_plaza/idle.png", "pos": Vector2(860, 285), "cheer": "Orgullo CEMSaD 22.", "cheer_f": "Orgullo CEMSaD 22." },
-	{ "name": "Fernanda", "primary": "res://assets/characters/fernanda_biblioteca/idle.png", "fallback": "res://assets/characters/fernanda_biblioteca/idle.png", "pos": Vector2(940, 285), "cheer": "Gran trabajo en equipo.", "cheer_f": "Gran trabajo en equipo." },
-	{ "name": "Diego", "primary": "res://assets/characters/diego_computo/idle.png", "fallback": "res://assets/characters/diego_computo/idle.png", "pos": Vector2(700, 452), "cheer": "Compañerismo siempre.", "cheer_f": "Compañerismo siempre." },
-	{ "name": "Sofía", "primary": "res://assets/characters/sofia_direccion/idle.png", "fallback": "res://assets/characters/sofia_direccion/idle.png", "pos": Vector2(780, 452), "cheer": "Gracias por unirnos, compañero.", "cheer_f": "Gracias por unirnos, compañera." },
-	{ "name": "Alejandro", "primary": "res://assets/characters/alejandro_cancha/idle.png", "fallback": "res://assets/characters/alejandro_cancha/idle.png", "pos": Vector2(860, 452), "cheer": "Juego limpio en la cancha.", "cheer_f": "Juego limpio en la cancha." },
+	{ "name": "Mateo", "primary": "res://assets/characters/mateo_laboratorio/idle.png", "fallback": "res://assets/characters/mateo_laboratorio/idle.png", "pos": Vector2(700, 285), "cheer": "Qué bueno que no nos dejaste solos, amigo.", "cheer_f": "Qué bueno que no nos dejaste solos, amiga." },
+	{ "name": "María", "primary": "res://assets/characters/maria_cafeteria/idle.png", "fallback": "res://assets/characters/maria_cafeteria/idle.png", "pos": Vector2(780, 285), "cheer": "Ahora sí da gusto venir al plantel, gracias.", "cheer_f": "Ahora sí da gusto venir al plantel, gracias." },
+	{ "name": "Valeria", "primary": "res://assets/characters/valeria_plaza/idle.png", "fallback": "res://assets/characters/valeria_plaza/idle.png", "pos": Vector2(860, 285), "cheer": "Por fin se siente buen ambiente en todo el CEMSaD.", "cheer_f": "Por fin se siente buen ambiente en todo el CEMSaD." },
+	{ "name": "Fernanda", "primary": "res://assets/characters/fernanda_biblioteca/idle.png", "fallback": "res://assets/characters/fernanda_biblioteca/idle.png", "pos": Vector2(940, 285), "cheer": "Se nota la diferencia cuando todo el grupo se apoya.", "cheer_f": "Se nota la diferencia cuando todo el grupo se apoya." },
+	{ "name": "Diego", "primary": "res://assets/characters/diego_computo/idle.png", "fallback": "res://assets/characters/diego_computo/idle.png", "pos": Vector2(700, 452), "cheer": "Contigo sí se armó el buen ambiente en el salón.", "cheer_f": "Contigo sí se armó el buen ambiente en el salón." },
+	{ "name": "Sofía", "primary": "res://assets/characters/sofia_direccion/idle.png", "fallback": "res://assets/characters/sofia_direccion/idle.png", "pos": Vector2(780, 452), "cheer": "Gracias por escucharnos y unirnos, compañero.", "cheer_f": "Gracias por escucharnos y unirnos, compañera." },
+	{ "name": "Alejandro", "primary": "res://assets/characters/alejandro_cancha/idle.png", "fallback": "res://assets/characters/alejandro_cancha/idle.png", "pos": Vector2(860, 452), "cheer": "Así sí dan ganas de echar la reta en la cancha.", "cheer_f": "Así sí dan ganas de echar la reta en la cancha." },
 ]
 
 const TEACHER_DATA: Dictionary = {
@@ -63,8 +59,8 @@ const TEACHER_DATA: Dictionary = {
 	"primary": "res://assets/characters/maestro_desinteres_redeemed/idle.png",
 	"fallback": "res://assets/characters/maestro_desinteres_redeemed/idle.png",
 	"pos": Vector2(940, 452),
-	"cheer": "Digno ejemplo estudiantil.",
-	"cheer_f": "Digna representante estudiantil."
+	"cheer": "Gracias por recordarnos que escuchar al grupo vale más que la prisa.",
+	"cheer_f": "Gracias por recordarnos que escuchar al grupo vale más que la prisa."
 }
 
 const COORDINATOR_SPRITES: Dictionary = {
@@ -138,15 +134,12 @@ var _himno_started: bool = false
 class PodiumProp extends Node2D:
 	func _draw() -> void:
 		draw_rect(Rect2(-24, -10, 48, 16), Color(0.06, 0.08, 0.12, 0.36))
-		# Tarima y atril institucional
 		draw_rect(Rect2(-18, -32, 36, 30), Color(0.32, 0.19, 0.12))
 		draw_rect(Rect2(-18, -32, 36, 30), Color(0.14, 0.08, 0.05), false, 2.0)
 		draw_rect(Rect2(-21, -36, 42, 6), Color(0.44, 0.27, 0.16))
-		# Paño guinda y borde dorado
 		draw_rect(Rect2(-13, -27, 26, 20), Color(0.48, 0.11, 0.19))
 		draw_rect(Rect2(-13, -27, 26, 20), Color(0.84, 0.70, 0.34), false, 1.5)
 		draw_circle(Vector2(0, -17), 4.0, Color(0.90, 0.78, 0.36))
-		# Micrófono sobre el atril
 		draw_line(Vector2(-8, -36), Vector2(-14, -44), Color(0.22, 0.24, 0.28), 2.0)
 		draw_circle(Vector2(-15, -45), 2.5, Color(0.82, 0.85, 0.90))
 
@@ -167,7 +160,6 @@ class MedalProp extends Node2D:
 class MedalBadgeControl extends Control:
 	func _draw() -> void:
 		var c := size * 0.5
-		# Cinta guinda y medalla dorada institucional
 		draw_polygon(PackedVector2Array([
 			c + Vector2(-13, -24), c + Vector2(13, -24),
 			c + Vector2(8, -2), c + Vector2(-8, -2)
@@ -421,7 +413,6 @@ func _build_ui() -> void:
 		ui_root.theme = load(THEME_PATH)
 	_ui_layer.add_child(ui_root)
 
-	# Panel de discurso del Coordinador en la parte inferior
 	_speech_panel = PanelContainer.new()
 	_speech_panel.name = "SpeechPanel"
 	_speech_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -498,7 +489,6 @@ func _build_ui() -> void:
 	UiJuice.attach_button(_btn_next, _sfx_blip)
 	btn_row.add_child(_btn_next)
 
-	# Panel final centrado con la medalla y el mensaje de cierre
 	_final_overlay = ColorRect.new()
 	_final_overlay.name = "FinalOverlay"
 	_final_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -624,7 +614,8 @@ func _open_credits_overlay() -> void:
 	layer.add_child(cs)
 	cs.closed.connect(func():
 		layer.queue_free()
-		_start_himno()
+		if not is_himno_playing():
+			_start_himno()
 	)
 	add_child(layer)
 
@@ -644,8 +635,12 @@ func _adjust_mobile_layout() -> void:
 
 	if _final_panel:
 		var safe_s := clampf(minf(avail_w / 540.0, avail_h / 410.0), 0.62, 1.0)
-		_final_panel.pivot_offset = _final_panel.size * 0.5
 		_final_panel.scale = Vector2(safe_s, safe_s)
+		_update_final_panel_pivot.call_deferred()
+
+func _update_final_panel_pivot() -> void:
+	if _final_panel and is_instance_valid(_final_panel):
+		_final_panel.pivot_offset = _final_panel.size * 0.5
 
 func _make_slate_panel_style(bg: Color, border: Color, radius: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -670,7 +665,7 @@ func _refresh_stats_label() -> void:
 		return
 	var sec := int(stats_data.get("time", 0.0))
 	var defeated := int(stats_data.get("defeated", 0))
-	var time_str := "%d:%02d" % [sec / 60, sec % 60]
+	var time_str := "%d:%02d" % [floori(sec / 60.0), sec % 60]
 	_final_stats_label.text = "Antivalores redimidos: %d   ·   Alumnos reunidos: %d   ·   Tiempo: %s" % [defeated, rescued_student_nodes.size(), time_str]
 
 func _start_himno() -> void:
@@ -711,12 +706,12 @@ func _start_speech_phase() -> void:
 func is_female_hero() -> bool:
 	var gs := _get_game_settings()
 	if gs != null and "selected_character" in gs:
-		return int(gs.selected_character) == 1
+		return int(gs.get("selected_character")) == 1
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree and (ml as SceneTree).root:
 		var root_gs := (ml as SceneTree).root.get_node_or_null("GameSettings")
 		if root_gs != null and "selected_character" in root_gs:
-			return int(root_gs.selected_character) == 1
+			return int(root_gs.get("selected_character")) == 1
 	return false
 
 func get_final_exemplary_text() -> String:
@@ -901,10 +896,10 @@ func _process(delta: float) -> void:
 		Phase.FINAL_MESSAGE:
 			if _final_center != null and _recipient_name_input != null:
 				var kb_h := DisplayServer.virtual_keyboard_get_height() if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) else 0
-				if _recipient_name_input.has_focus() and kb_h > 0:
-					_final_center.position.y = -minf(120.0, float(kb_h) * 0.35)
-				else:
-					_final_center.position.y = 0.0
+				var kb_off := -minf(120.0, float(kb_h) * 0.35) if (_recipient_name_input.has_focus() and kb_h > 0) else 0.0
+				if not is_equal_approx(_final_center.offset_top, kb_off):
+					_final_center.offset_top = kb_off
+					_final_center.offset_bottom = kb_off
 
 func _animate_crowd() -> void:
 	_update_coordinator_sprite()

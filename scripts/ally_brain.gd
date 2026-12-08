@@ -1,10 +1,6 @@
 extends Node
 class_name AllyBrain
 
-## Cerebro de combate y acompañamiento táctico para estudiantes aliados rescatados.
-## Máquina de estados estable (FOLLOW, POSITION, HOLD_AND_FIRE, DODGE, UNSTUCK).
-## Invariante AGENTS.md: cero distance_to()/sqrt() en física; usa únicamente distance_squared_to().
-
 const PROJECTILE_SCENE := preload("res://scenes/projectile.tscn")
 
 enum AllyState {
@@ -129,6 +125,17 @@ var _last_intent_vel: Vector2 = Vector2.ZERO
 var _is_following_move: bool = false
 var _orbit_sign: float = 1.0
 var _last_facing: Vector2 = Vector2.DOWN
+var _cached_special_texture: Texture2D = null
+var _cached_special_texture_key: String = ""
+
+func _get_special_texture(key: String) -> Texture2D:
+	if _cached_special_texture_key == key and _cached_special_texture != null:
+		return _cached_special_texture
+	_cached_special_texture_key = key
+	var info: Dictionary = ALLY_SPECIAL_DATA.get(key, {})
+	var tex_path := str(info.get("texture_path", ""))
+	_cached_special_texture = AssetLoader.load_texture(tex_path) if not tex_path.is_empty() else null
+	return _cached_special_texture
 
 func configure(p_host: CharacterBody2D, p_level: Node2D, p_name: String) -> void:
 	host = p_host
@@ -140,17 +147,38 @@ func configure(p_host: CharacterBody2D, p_level: Node2D, p_name: String) -> void
 		attack_cooldown = 1.75
 	else:
 		attack_cooldown = 1.45
+	_get_special_texture(get_ally_key(ally_name))
 	if host != null and is_instance_valid(host):
 		_prev_pos = host.global_position
 		_has_prev_pos = true
 
 func _get_game_settings() -> Node:
-	if host != null and host.is_inside_tree() and host.get_tree() and host.get_tree().root:
+	if host != null and is_instance_valid(host) and host.is_inside_tree() and host.get_tree() and host.get_tree().root:
 		return host.get_tree().root.get_node_or_null("GameSettings")
 	if is_inside_tree() and get_tree() and get_tree().root:
 		return get_tree().root.get_node_or_null("GameSettings")
+	var p: Node = host.get_parent() if (host != null and is_instance_valid(host)) else get_parent()
+	while p != null:
+		var found := p.get_node_or_null("GameSettings")
+		if found != null:
+			return found
+		p = p.get_parent()
 	return null
 
+func _get_fx() -> Node:
+	if host != null and is_instance_valid(host) and host.is_inside_tree() and host.get_tree() and host.get_tree().root:
+		return host.get_tree().root.get_node_or_null("Fx")
+	if is_inside_tree() and get_tree() and get_tree().root:
+		return get_tree().root.get_node_or_null("Fx")
+	var p: Node = host.get_parent() if (host != null and is_instance_valid(host)) else get_parent()
+	while p != null:
+		var found := p.get_node_or_null("Fx")
+		if found != null:
+			return found
+		p = p.get_parent()
+	return null
+
+# --- Maquina de Estados ---
 func tick(delta: float) -> Dictionary:
 	var result := {
 		"velocity": Vector2.ZERO,
@@ -166,7 +194,6 @@ func tick(delta: float) -> Dictionary:
 	_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	_dodge_cooldown = maxf(0.0, _dodge_cooldown - delta)
 
-	# 1. Detección de atascamiento físico vs frame previo
 	if not _has_prev_pos:
 		_prev_pos = host.global_position
 		_has_prev_pos = true
@@ -182,14 +209,12 @@ func tick(delta: float) -> Dictionary:
 		_stuck_accum = maxf(0.0, _stuck_accum - delta * 2.0)
 	_prev_pos = host.global_position
 
-	# 2. Objetivo prioritario
 	var target := _find_best_target()
 	last_target = target
 	active_combat = (target != null)
 	if state == AllyState.FOLLOW and target != null:
 		state = AllyState.POSITION
 
-	# 3. Revisión de esquive de proyectiles que realmente vienen hacia el aliado
 	if state != AllyState.UNSTUCK and state != AllyState.DODGE and _dodge_cooldown <= 0.0:
 		_dodge_check_timer -= delta
 		if _dodge_check_timer <= 0.0:
@@ -202,7 +227,6 @@ func tick(delta: float) -> Dictionary:
 
 	var desired_vel := Vector2.ZERO
 
-	# 4. Ejecución de FSM estable
 	match state:
 		AllyState.UNSTUCK:
 			_unstuck_timer -= delta
@@ -234,7 +258,6 @@ func tick(delta: float) -> Dictionary:
 				var dist_sq := to_t.length_squared()
 				var dir_t := to_t.normalized() if dist_sq > 0.001 else Vector2.RIGHT
 				_last_facing = dir_t
-				# Quieto o micro-ajuste mínimo si el objetivo se pega demasiado
 				if dist_sq < PREFERRED_MIN_DIST_SQ * 0.50:
 					desired_vel = -dir_t * 25.0
 				else:
@@ -309,7 +332,6 @@ func tick(delta: float) -> Dictionary:
 						desired_vel = to_anchor.normalized() * follow_speed
 						_last_facing = desired_vel.normalized()
 
-					# Recuperación si queda rezagado o atrapado detrás de paredes lejos del jugador
 					var p_dist_sq := host.global_position.distance_squared_to(player_node.global_position)
 					if p_dist_sq > FOLLOW_RECOVER_DIST_SQ and moved_sq < 4.0:
 						_far_stuck_accum += delta
@@ -319,7 +341,6 @@ func tick(delta: float) -> Dictionary:
 					else:
 						_far_stuck_accum = 0.0
 
-	# 5. Separación suave entre aliados + bigotes evasores de obstáculos + límites del mapa
 	if state != AllyState.HOLD_AND_FIRE and desired_vel.length_squared() > 100.0:
 		var target_spd := follow_speed if state == AllyState.FOLLOW else (move_speed * 1.25 if state == AllyState.DODGE else move_speed)
 		desired_vel = _apply_obstacle_whiskers(desired_vel, target_spd, delta)
@@ -338,6 +359,7 @@ func tick(delta: float) -> Dictionary:
 	result["state"] = state
 	return result
 
+# --- Navegacion y Evasion ---
 func _get_formation_index() -> int:
 	if level_ref != null and is_instance_valid(level_ref):
 		var students_arr = level_ref.get("students")
@@ -498,10 +520,17 @@ func _find_best_target() -> Node2D:
 
 	return null
 
+func _get_enemy_projectiles_list() -> Array:
+	if level_ref != null and is_instance_valid(level_ref) and level_ref.has_method("get_cached_enemy_projectiles"):
+		return level_ref.get_cached_enemy_projectiles()
+	if host != null and host.is_inside_tree() and host.get_tree():
+		return host.get_tree().get_nodes_in_group("enemy_projectiles")
+	return []
+
 func _compute_incoming_projectile_dodge() -> Vector2:
 	if not host.is_inside_tree() or host.get_tree() == null:
 		return Vector2.ZERO
-	var projs := host.get_tree().get_nodes_in_group("enemy_projectiles")
+	var projs := _get_enemy_projectiles_list()
 	var best_proj: Node2D = null
 	var best_p_dir: Vector2 = Vector2.RIGHT
 	var best_d_sq := DODGE_RADIUS_SQ
@@ -516,7 +545,6 @@ func _compute_incoming_projectile_dodge() -> Vector2:
 			if p_dir.length_squared() < 0.01:
 				continue
 			p_dir = p_dir.normalized()
-			# Solo esquivar proyectiles que realmente vienen hacia el aliado (dot / |to_host| > 0.25 sin sqrt)
 			var dot_val := p_dir.dot(to_host)
 			if dot_val <= 0.0 or (dot_val * dot_val) <= 0.0625 * d_sq:
 				continue
@@ -530,7 +558,6 @@ func _compute_incoming_projectile_dodge() -> Vector2:
 	var rel := host.global_position - best_proj.global_position
 	if perp.dot(rel) < 0.0:
 		perp = -perp
-	# Verificar si ese lado tiene muro y preferir el lado libre
 	if host.is_inside_tree() and host.get_world_2d() and host.get_world_2d().direct_space_state:
 		var sp := host.get_world_2d().direct_space_state
 		var orig := host.global_position + Vector2(0.0, -14.0)
@@ -586,6 +613,7 @@ func _has_clear_los(target_pos: Vector2) -> bool:
 	var hit := space_state.intersect_ray(query)
 	return hit.is_empty()
 
+# --- Ataques y Especiales ---
 func reduce_cooldown(sec: float) -> void:
 	_cooldown_timer = maxf(0.0, _cooldown_timer - sec)
 
@@ -628,7 +656,11 @@ func _spawn_ally_projectile(dir: Vector2, opts: Dictionary = {}) -> Node2D:
 			if hit_d_sq < 196.0:
 				spawn_offset = 0.0
 
-	var proj := PROJECTILE_SCENE.instantiate() as Node2D
+	var proj: Node2D = null
+	if level_ref != null and is_instance_valid(level_ref) and level_ref.has_method("acquire_projectile"):
+		proj = level_ref.acquire_projectile()
+	else:
+		proj = PROJECTILE_SCENE.instantiate() as Node2D
 	if proj == null:
 		return null
 
@@ -735,7 +767,7 @@ func fire_special_attack(dir: Vector2) -> bool:
 				"mark_target": true,
 			}) != null
 		"diego":
-			var tex_d := AssetLoader.load_texture(str(info.get("texture_path", "")))
+			var tex_d := _get_special_texture("diego")
 			spawned = _spawn_ally_projectile(base_dir, {
 				"tint": Color.WHITE if tex_d != null else tint,
 				"visual_style": vstyle,
@@ -746,11 +778,14 @@ func fire_special_attack(dir: Vector2) -> bool:
 				"scale": STANDARD_PROJECTILE_SCALE,
 				"clear_enemy_bullets_radius": 40.0,
 			}) != null
-			if host.is_inside_tree() and host.get_tree():
+			if host.is_inside_tree():
 				var r_sq := 84.0 * 84.0
-				for ep in host.get_tree().get_nodes_in_group("enemy_projectiles"):
+				for ep in _get_enemy_projectiles_list():
 					if ep is Node2D and is_instance_valid(ep) and host.global_position.distance_squared_to((ep as Node2D).global_position) <= r_sq:
-						ep.queue_free()
+						if ep.has_method("_retire"):
+							ep._retire()
+						else:
+							ep.queue_free()
 		"sofia":
 			spawned = _spawn_ally_projectile(base_dir, {
 				"tint": tint,
@@ -771,7 +806,7 @@ func fire_special_attack(dir: Vector2) -> bool:
 			if p_node != null and "empathy_cooldown_left" in p_node:
 				p_node.set("empathy_cooldown_left", maxf(0.0, float(p_node.get("empathy_cooldown_left")) - 1.0))
 		"alejandro", _:
-			var tex_a := AssetLoader.load_texture(str(info.get("texture_path", "")))
+			var tex_a := _get_special_texture("alejandro")
 			spawned = _spawn_ally_projectile(base_dir, {
 				"tint": Color.WHITE if tex_a != null else tint,
 				"visual_style": vstyle,
@@ -790,8 +825,8 @@ func fire_special_attack(dir: Vector2) -> bool:
 		shots_fired += 1
 		specials_fired += 1
 		last_special_id = str(info.get("id", key))
-		var fx := host.get_node_or_null("/root/Fx") if host.is_inside_tree() else null
 		var fx_parent := _resolve_projectile_parent()
+		var fx := _get_fx()
 		if fx and fx_parent:
 			fx.burst(fx_parent, host.global_position + Vector2(0, -16), tint, 8, 95.0)
 			fx.floating_text(fx_parent, host.global_position + Vector2(0, -44), str(info.get("name", "Apoyo")), tint, 11)
@@ -844,7 +879,7 @@ func _fire_standard_ally_shot(dir: Vector2) -> bool:
 				"homing_target": last_target,
 			}) != null
 		"diego":
-			var tex_d := AssetLoader.load_texture(str(info.get("texture_path", "")))
+			var tex_d := _get_special_texture("diego")
 			return _spawn_ally_projectile(base_dir, {
 				"tint": Color.WHITE if tex_d != null else tint,
 				"visual_style": vstyle,
@@ -862,7 +897,7 @@ func _fire_standard_ally_shot(dir: Vector2) -> bool:
 				"scale": STANDARD_PROJECTILE_SCALE,
 			}) != null
 		"alejandro", _:
-			var tex_a := AssetLoader.load_texture(str(info.get("texture_path", "")))
+			var tex_a := _get_special_texture("alejandro")
 			return _spawn_ally_projectile(base_dir, {
 				"tint": Color.WHITE if tex_a != null else tint,
 				"visual_style": vstyle,

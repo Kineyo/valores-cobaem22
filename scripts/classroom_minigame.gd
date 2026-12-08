@@ -1,12 +1,6 @@
 extends CanvasLayer
 class_name ClassroomMinigame
 
-## Encuentros de Salón de Clases simples y ágiles estilo Undertale (PC y Móvil).
-## 3 modos claros e intuitivos:
-## 1) SHOOT_YELLOW: Disparar claridad (auto-disparo + Espacio/Toque) con el Alma Amarilla.
-## 2) QUIZ_VALUES: Preguntas rápidas de respeto y convivencia escolar con 3 opciones.
-## 3) DODGE_RED: Esquive clásico 8D con el Alma Roja atrapando notas/aros dorados.
-
 signal minigame_finished(cleared: bool, classroom_index: int)
 
 enum Phase { INTRO, MENU, SUB_ACT, VALOR_BAR, QUIZ, DIALOG, DODGING, DEFEAT, VICTORY }
@@ -19,7 +13,6 @@ enum SoulType {
 const MENU_BASE_LABELS: Array[String] = ["VALOR", "ACT", "ITEM", "PIEDAD"]
 const WAVE_DURATION := 5.5
 
-## Corazón pixel-art 9x8 clásico
 const HEART_ROWS: Array[String] = [
 	".XX...XX.",
 	"XXXX.XXXX",
@@ -41,27 +34,27 @@ const CLASSROOM_CONFIGS: Array[Dictionary] = [
 		"ally_tex": "res://assets/characters/mateo_laboratorio/idle.png",
 		"special_tex": "",
 		"ally_msg": "* Mateo lanza Triple Reacción. Preguntar en clase ya no da pena.",
-		"eco_name": "Matraz Murmullo",
-		"eco_sub": "Un matraz B&N que imita risitas cuando alguien pregunta.",
+		"eco_name": "Sombra de la Burla",
+		"eco_sub": "Presión social que humilla a quien pregunta o se equivoca frente al grupo.",
 		"soul_type": SoulType.SHOOT_YELLOW,
 		"soul_color": Color(1.0, 0.90, 0.20),
 		"mode_badge": "DISPAROS",
 		"box_size": Vector2(264.0, 160.0),
-		"intro_text": "* Matraz Murmullo bloquea la mesa del laboratorio.\n* Despeja las burbujas de burla o responde con VALOR / ACT.",
+		"intro_text": "* Sombra de la Burla intimida a todo el laboratorio.\n* Destruye las ondas de hostigamiento o responde con VALOR / ACT.",
 		"dodge_hint": "WASD o Arrastre mueve · Disparo automático (o Espacio/Toque)",
-		"pity_fail_quote": "Si preguntas otra vez, seguro alguien se burla.",
-		"pity_win_quote": "Preguntar sin miedo sí aclaró el tema. Buena práctica.",
+		"pity_fail_quote": "Si te equivocas aquí, todo el grupo se va a reír de ti.",
+		"pity_win_quote": "Nadie tiene derecho a humillar a otro por estar aprendiendo.",
 		"acts": [
 			{
-				"label": "Preguntar sin pena",
-				"msg": "* Levantas la mano con calma. Medio salón tenía la misma duda.",
-				"quote": "Vaya, nadie se rió esta vez.",
+				"label": "Frenar la burla",
+				"msg": "* Intervienes con firmeza para cortar las risas y respaldar a Mateo.",
+				"quote": "Cuando alguien pone un alto, el grupo deja de seguirle el juego al acoso.",
 				"harmony": 45.0,
 			},
 			{
-				"label": "Mezclar con Mateo",
-				"msg": "* Sostienes el mechero mientras Mateo ajusta el reactivo.",
-				"quote": "Esa reacción salió limpia.",
+				"label": "Respaldar en equipo",
+				"msg": "* Te acercas a la mesa de Mateo y trabajan juntos la práctica.",
+				"quote": "Aprender sin miedo cambia todo el ambiente del salón.",
 				"harmony": 45.0,
 			},
 		],
@@ -75,53 +68,53 @@ const CLASSROOM_CONFIGS: Array[Dictionary] = [
 		"ally_tex": "res://assets/characters/maria_cafeteria/idle.png",
 		"special_tex": "",
 		"ally_msg": "* María activa su Escudo Firme y ordena la mesa con respeto.",
-		"eco_name": "Torre de Charolas",
-		"eco_sub": "Pila tambaleante que evade responsabilidades.",
+		"eco_name": "Eco de la Indiferencia",
+		"eco_sub": "Actitud que menosprecia el esfuerzo ajeno y justifica el abuso.",
 		"soul_type": SoulType.QUIZ_VALUES,
 		"soul_color": Color(0.24, 0.86, 1.0),
 		"mode_badge": "PREGUNTAS",
 		"box_size": Vector2(560.0, 196.0),
-		"intro_text": "* Torre de Charolas ocupa el desayunador.\n* Responde sus excusas con respeto o usa VALOR / ACT.",
+		"intro_text": "* Eco de la Indiferencia domina el área común.\n* Confronta sus excusas con respeto o usa VALOR / ACT.",
 		"dodge_hint": "Toca tu respuesta · PC: 1/2/3 o Flechas + Espacio",
-		"pity_fail_quote": "Si dejo la basura aquí, alguien más vendrá a recogerla.",
-		"pity_win_quote": "Limpieza madruga desde las cinco. Yo también recojo mi lugar.",
+		"pity_fail_quote": "No es mi problema; que se arregle solo quien salga afectado.",
+		"pity_win_quote": "Mirar para otro lado también daña. Cuidar el plantel es de todos.",
 		"acts": [
 			{
-				"label": "Poner límite firme",
-				"msg": "* Dices tranquilo y claro: «Cada quien limpia lo que usó».",
-				"quote": "Qué directo. Está bien, no pesa recoger mi charola.",
+				"label": "Exigir respeto",
+				"msg": "* Dices claro: «Nadie aquí es menos que otro ni trabaja para tus abusos».",
+				"quote": "Tienes razón. El respeto se demuestra con hechos diarios.",
 				"harmony": 45.0,
 			},
 			{
-				"label": "Turnar las mesas",
-				"msg": "* Organizan turnos rápidos entre grupos para cuidar el espacio.",
-				"quote": "Entre cuatro se limpia en diez segundos.",
+				"label": "Asumir turnos",
+				"msg": "* Organizan comisiones claras para no cargar todo a los mismos.",
+				"quote": "Cuando todos cumplen, nadie se siente usado ni invisible.",
 				"harmony": 45.0,
 			},
 		],
 		"questions": [
 			{
-				"prompt": "Tus amigos se levantan rápido y dejan envolturas en la mesa común.",
+				"prompt": "Un grupo humilla al personal de intendencia tirando basura a propósito.",
 				"options": [
-					{"label": "Dejarlas ahí porque ya sonó el timbre de clase", "good": false, "react": "* Salir con prisa deja el desorden al siguiente turno."},
-					{"label": "Recoger lo de la mesa y avisarles para la próxima", "good": true, "react": "* Cuidar el espacio común empieza con el ejemplo."},
-					{"label": "Mover la basura hacia otra mesa que parece vacía", "good": false, "react": "* Cambiar las cosas de lugar no resuelve nada."},
+					{"label": "Ignorarlo para no ganarte problemas con ese grupo", "good": false, "react": "* Callar frente a una humillación vuelve normal el maltrato."},
+					{"label": "Exigir respeto, recoger lo tirado y reportar si insisten", "good": true, "react": "* Defender la dignidad de quien trabaja en el plantel marca límite."},
+					{"label": "Reírte de lejos para no quedar fuera del grupo", "good": false, "react": "* Reírse respalda la falta de respeto aunque no hayas tirado nada."},
 				],
 			},
 			{
-				"prompt": "Un alumno nuevo tira su vaso en la fila y otros sacan el celular.",
+				"prompt": "A un compañero de primer semestre le esconden la mochila y nadie dice quién fue.",
 				"options": [
-					{"label": "Acercarle servilletas para evitar un resbalón", "good": true, "react": "* Apoyar a tiempo evita caídas y corta las burlas."},
-					{"label": "Seguir de largo para no perder lugar en la fila", "good": false, "react": "* Ignorar el incidente deja solo a quien va llegando."},
-					{"label": "Reírse un poco pensando que no pasa nada", "good": false, "react": "* Aunque parezca broma leve, incomoda a quien tropezó."},
+					{"label": "Ayudar a buscarla, acompañarlo y avisar a orientación", "good": true, "react": "* Acompañar a quien sufre hostigamiento corta el aislamiento."},
+					{"label": "Decirle que son bromas normales de bienvenida", "good": false, "react": "* Disfrazar el acoso de broma solo permite que escale."},
+					{"label": "Grabar su reacción por si se vuelve viral en el grupo", "good": false, "react": "* Grabar a alguien angustiado convierte el abuso en espectáculo."},
 				],
 			},
 			{
-				"prompt": "Faltan lugares en el desayunador y un grupo aparta dos mesas libres.",
+				"prompt": "En tu equipo de proyecto dos personas no hicieron nada y exigen aparecer en la portada.",
 				"options": [
-					{"label": "Sentarte aparte sin decir nada para evitar roce", "good": false, "react": "* Callar siempre deja bancas vacías y gente de pie."},
-					{"label": "Tomar sillas de otra fila sin preguntar a nadie", "good": false, "react": "* Eso solo traslada la falta de lugar a otra mesa."},
-					{"label": "Pedir compartir una banca libre para todos por turno", "good": true, "react": "* Dialogar con calma abre espacio en el mismo receso."},
+					{"label": "Anotarlos por miedo a que se enojen contigo", "good": false, "react": "* Ceder por presión fomenta que sigan aprovechándose."},
+					{"label": "Excluirlos de golpe sin avisar ni hablar antes", "good": false, "react": "* No hablar a tiempo deja conflictos abiertos en el salón."},
+					{"label": "Hablar directo para que cumplan su parte o reportar lo real", "good": true, "react": "* Ser justo y transparente protege el esfuerzo de quienes sí trabajan."},
 				],
 			},
 		],
@@ -135,21 +128,21 @@ const CLASSROOM_CONFIGS: Array[Dictionary] = [
 		"ally_tex": "res://assets/characters/valeria_plaza/idle.png",
 		"special_tex": "",
 		"ally_msg": "* Valeria lanza su Pulso Estéreo y equilibra la sala entera.",
-		"eco_name": "Micrófono Acoplado",
-		"eco_sub": "Pedestal que distorsiona voces en la asamblea.",
+		"eco_name": "Eco del Prejuicio",
+		"eco_sub": "Discriminación y rechazo hacia quien habla o viene de otro lugar.",
 		"soul_type": SoulType.DODGE_RED,
 		"soul_color": Color(1.0, 0.16, 0.22),
 		"mode_badge": "ESQUIVAR",
 		"box_size": Vector2(264.0, 160.0),
-		"intro_text": "* Micrófono Acoplado interrumpe la Sala Cívica.\n* Esquiva ondas blancas y atrapa notas doradas con tu Corazón Rojo.",
-		"dodge_hint": "WASD/Flechas o Arrastre libre · Atrapa notas doradas",
-		"pity_fail_quote": "Bip. Aquí solo se escucha a quienes hablan más fuerte.",
-		"pity_win_quote": "Qué claro suena cuando todos participan con respeto.",
+		"intro_text": "* Eco del Prejuicio intenta silenciar a Valeria en la asamblea.\n* Esquiva los ataques y recoge la luz de respeto.",
+		"dodge_hint": "WASD/Flechas o Arrastre libre · Recoge orbes dorados",
+		"pity_fail_quote": "Aquí solo opinan quienes encajan con nosotros.",
+		"pity_win_quote": "Nadie vale menos por su origen o su acento. Todas las voces cuentan.",
 		"acts": [
 			{
 				"label": "Hablar en coro",
 				"msg": "* Respaldas a Valeria hasta que su voz deja de temblar.",
-				"quote": "El acento de Temoaya suena firme cuando el grupo escucha.",
+				"quote": "Cuando el grupo escucha de verdad, hasta el Maestro Desinterés guarda silencio.",
 				"harmony": 45.0,
 			},
 			{
@@ -169,16 +162,16 @@ const CLASSROOM_CONFIGS: Array[Dictionary] = [
 		"ally_tex": "res://assets/characters/fernanda_biblioteca/idle.png",
 		"special_tex": "",
 		"ally_msg": "* Fernanda fija Notas al Margen que aclaran cada captura falsa.",
-		"eco_name": "Hilo Viral",
-		"eco_sub": "Pantalla llena de rumores exagerados que intenta clonarse.",
+		"eco_name": "Espectro de la Difamación",
+		"eco_sub": "Rumor anónimo y filtración de capturas para dañar reputaciones.",
 		"soul_type": SoulType.SHOOT_YELLOW,
 		"soul_color": Color(1.0, 0.90, 0.20),
 		"mode_badge": "DISPAROS",
 		"box_size": Vector2(264.0, 160.0),
-		"intro_text": "* Hilo Viral llena los estantes de Biblioteca.\n* Despeja los rumores rosas con el Alma Amarilla.",
+		"intro_text": "* Espectro de la Difamación esparce rumores por toda la escuela.\n* Destruye las calumnias con el Alma Amarilla.",
 		"dodge_hint": "WASD o Arrastre mueve · Disparo automático (o Espacio/Toque)",
-		"pity_fail_quote": "Solo reenvié la captura por curiosidad, nadie sabe quién fue.",
-		"pity_win_quote": "No verifiqué la fuente. Borro el rumor antes de dañar.",
+		"pity_fail_quote": "Nadie verifica las capturas, solo la reenvié por curiosidad.",
+		"pity_win_quote": "No verifiqué la fuente. Borro el rumor antes de dañar a alguien del salón.",
 		"acts": [
 			{
 				"label": "Pedir la fuente",
@@ -203,16 +196,16 @@ const CLASSROOM_CONFIGS: Array[Dictionary] = [
 		"ally_tex": "res://assets/characters/diego_computo/idle.png",
 		"special_tex": "res://assets/characters/diego_computo/ataque_senal.png",
 		"ally_msg": "* Diego abre Señal Abierta y Sofía ordena el turno de estudio.",
-		"eco_name": "Ventana Atajo.exe",
-		"eco_sub": "Ventana emergente que ofrece copias rápidas y respuestas ajenas.",
+		"eco_name": "Sombra del Fraude",
+		"eco_sub": "Tentación de suplantar autoría y simular esfuerzo por presión.",
 		"soul_type": SoulType.QUIZ_VALUES,
 		"soul_color": Color(0.32, 0.85, 1.0),
 		"mode_badge": "PREGUNTAS",
 		"box_size": Vector2(560.0, 196.0),
-		"intro_text": "* Ventana Atajo.exe aparece en el taller de cómputo.\n* Descarta sus atajos con honestidad o usa VALOR / ACT.",
+		"intro_text": "* Sombra del Fraude presiona al grupo en el taller.\n* Elige la integridad académica o usa VALOR / ACT.",
 		"dodge_hint": "Toca tu respuesta · PC: 1/2/3 o Flechas + Espacio",
 		"pity_fail_quote": "Clona la carpeta, cambia tu nombre y entrega sin revisar.",
-		"pity_win_quote": "Proceso cerrado. Mejor armamos una guía paso a paso.",
+		"pity_win_quote": "Proceso cerrado. Mejor armamos una guía paso a paso entre todos.",
 		"acts": [
 			{
 				"label": "Escucha de Sofía",
@@ -263,16 +256,16 @@ const CLASSROOM_CONFIGS: Array[Dictionary] = [
 		"ally_tex": "res://assets/characters/alejandro_cancha/idle.png",
 		"special_tex": "res://assets/characters/alejandro_cancha/ataque_balon.png",
 		"ally_msg": "* Alejandro manda un Pase de Rebote y abre la cancha para todos.",
-		"eco_name": "Sombras de la Grada",
-		"eco_sub": "Siluetas tensas bloqueando la duela a los nuevos.",
+		"eco_name": "Sombra de la Intimidación",
+		"eco_sub": "Abuso de fuerza y amenazas que excluyen a los de nuevo ingreso.",
 		"soul_type": SoulType.DODGE_RED,
 		"soul_color": Color(1.0, 0.16, 0.22),
 		"mode_badge": "ESQUIVAR",
 		"box_size": Vector2(264.0, 160.0),
-		"intro_text": "* Sombras de la Grada cierran el paso en el Gimnasio.\n* Esquiva los balones blancos y toca el aro dorado de pase limpio.",
+		"intro_text": "* Sombra de la Intimidación cierra el paso en el Gimnasio.\n* Esquiva los impactos y alcanza el aro dorado de juego limpio.",
 		"dodge_hint": "WASD/Flechas o Arrastre libre · Toca el aro dorado",
-		"pity_fail_quote": "Aquí solo entran quienes ya dominan el juego rápido.",
-		"pity_win_quote": "Se siente mejor jugar cuando nadie sale con miedo.",
+		"pity_fail_quote": "Aquí solo entran quienes ya dominan la cancha.",
+		"pity_win_quote": "Qué buena reta. Se siente mejor jugar cuando nadie sale con miedo.",
 		"acts": [
 			{
 				"label": "Pasar al nuevo",
@@ -309,8 +302,8 @@ var _quiz_selected: int = 0
 var _dialog_text: String = ""
 var _eco_quote: String = ""
 var _wave_calm_mult: float = 1.0
+var _wave_pattern: int = 0
 
-# Medidor elíptico de precisión (VALOR)
 var _valor_cursor: float = -1.0
 var _valor_dir: float = 1.0
 var _valor_resolved: bool = false
@@ -325,11 +318,9 @@ var _invuln_timer: float = 0.0
 var _eco_shake: float = 0.0
 var _emitted_finished: bool = false
 
-# Geometría animada de la caja Undertale
 var _current_box_rect: Rect2 = Rect2(120, 212, 560, 128)
 var _target_box_rect: Rect2 = Rect2(120, 212, 560, 128)
 
-# Estado del alma dentro de _current_box_rect
 var _soul_pos: Vector2 = Vector2(400, 275)
 var _shoot_cooldown: float = 0.0
 
@@ -339,7 +330,6 @@ var _pulses: Array[Dictionary] = []
 var _pass_ring_pos: Vector2 = Vector2.ZERO
 var _pass_ring_active: bool = false
 
-# Táctil / arrastre 1 dedo + mouse PC
 var _drag_touch_id: int = -1
 var _last_touch_pos: Vector2 = Vector2.ZERO
 var _mouse_dragging: bool = false
@@ -367,10 +357,13 @@ func setup_classroom(idx: int) -> void:
 	heal_uses_left = 2
 	ally_cooldown = 0
 	_wave_calm_mult = 1.0
+	_wave_pattern = 0
 	_menu_index = 0
 	_sub_index = 0
 	_quiz_index = 0
 	_quiz_selected = 0
+	_invuln_timer = 0.0
+	_eco_shake = 0.0
 	_emitted_finished = false
 	_dialog_text = str(_config.get("intro_text", ""))
 	_eco_quote = str(_config.get("eco_sub", ""))
@@ -397,9 +390,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_audio()
 	_build_layers()
+	if get_viewport() and not get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.connect(_on_viewport_resized)
 	setup_classroom(classroom_index)
 
+func _on_viewport_resized() -> void:
+	_sync_box_targets(false)
+	_queue_redraw_all()
+
 func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.disconnect(_on_viewport_resized)
 	for sfx in [_sfx_select, _sfx_good, _sfx_hurt]:
 		if sfx and is_instance_valid(sfx):
 			sfx.stop()
@@ -522,6 +523,7 @@ func _get_standalone_exit_rect() -> Rect2:
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_time += dt
+	var was_animating := _invuln_timer > 0.0 or _eco_shake > 0.0
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(0.0, _invuln_timer - dt)
 	if _eco_shake > 0.0:
@@ -530,12 +532,16 @@ func _process(delta: float) -> void:
 		_shoot_cooldown = maxf(0.0, _shoot_cooldown - dt)
 
 	_sync_box_targets(false)
-	var t_lerp := clampf(dt * 14.0, 0.0, 1.0)
-	_current_box_rect.position = _current_box_rect.position.lerp(_target_box_rect.position, t_lerp)
-	_current_box_rect.size = _current_box_rect.size.lerp(_target_box_rect.size, t_lerp)
-	_update_box_clip_geometry()
+	var box_moving := not _current_box_rect.is_equal_approx(_target_box_rect)
+	if box_moving:
+		var t_lerp := clampf(dt * 14.0, 0.0, 1.0)
+		_current_box_rect.position = _current_box_rect.position.lerp(_target_box_rect.position, t_lerp)
+		_current_box_rect.size = _current_box_rect.size.lerp(_target_box_rect.size, t_lerp)
+		_update_box_clip_geometry()
 
+	var phase_anim := false
 	if phase == Phase.VALOR_BAR:
+		phase_anim = true
 		if not _valor_resolved:
 			_valor_cursor += _valor_dir * 1.75 * dt
 			if _valor_cursor >= 1.0:
@@ -551,10 +557,13 @@ func _process(delta: float) -> void:
 					_enter_ready_menu()
 				else:
 					phase = Phase.DIALOG
+					_queue_redraw_all()
 	elif phase == Phase.DODGING:
+		phase_anim = true
 		_update_dodging(dt)
 
-	_queue_redraw_all()
+	if phase_anim or box_moving or was_animating:
+		_queue_redraw_all()
 
 func _reset_dodge_entities() -> void:
 	_drag_touch_id = -1
@@ -586,10 +595,13 @@ func _start_dodging_wave() -> void:
 		phase = Phase.QUIZ
 		_quiz_selected = 0
 		_sync_box_targets(false)
+		_queue_redraw_all()
 		return
+	_wave_pattern = (_wave_pattern + 1) % 3
 	_reset_dodge_entities()
 	_wave_left = WAVE_DURATION
 	phase = Phase.DODGING
+	_queue_redraw_all()
 
 func _enter_ready_menu() -> void:
 	_drag_touch_id = -1
@@ -598,6 +610,7 @@ func _enter_ready_menu() -> void:
 	_eco_quote = str(_config.get("pity_win_quote", ""))
 	phase = Phase.MENU
 	_menu_index = 3
+	_queue_redraw_all()
 
 func _add_harmony(amount: float) -> void:
 	harmony = clampf(harmony + amount, 0.0, 100.0)
@@ -614,6 +627,7 @@ func _update_dodging(dt: float) -> void:
 		else:
 			_dialog_text = "* %s baja el tono. (Armonía: %d%%)" % [str(_config.get("eco_name", "El Eco")), int(round(harmony))]
 			phase = Phase.MENU
+			_queue_redraw_all()
 		return
 
 	_update_soul_movement(dt, b)
@@ -623,20 +637,24 @@ func _update_dodging(dt: float) -> void:
 	if hp <= 0:
 		phase = Phase.DEFEAT
 		_dialog_text = "* Respira hondo. Aquí nadie pierde para siempre; inténtalo de nuevo."
+		_queue_redraw_all()
 
 func _read_directional_input() -> Vector2:
 	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var joy_axis := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	if joy_axis.length() >= 0.22 and joy_axis.length_squared() > v.length_squared():
+		v = joy_axis
 	if v.length_squared() > 0.01:
-		return v
+		return v.normalized() if v.length_squared() > 1.0 else v
 	var dx := 0.0
 	var dy := 0.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
 		dx -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
 		dx += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP):
 		dy -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN):
 		dy += 1.0
 	var out := Vector2(dx, dy)
 	return out.normalized() if out.length_squared() > 1.0 else out
@@ -644,7 +662,8 @@ func _read_directional_input() -> Vector2:
 func _update_soul_movement(dt: float, b: Rect2) -> void:
 	var pad := 12.0
 	var inp := _read_directional_input()
-	var spd := 190.0 if not Input.is_key_pressed(KEY_SHIFT) else 108.0
+	var focus := Input.is_action_pressed("focus") or Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER)
+	var spd := 108.0 if focus else 190.0
 	_soul_pos += inp * spd * dt
 	_soul_pos.x = clampf(_soul_pos.x, b.position.x + pad, b.end.x - pad)
 	if _soul_type == SoulType.SHOOT_YELLOW:
@@ -668,33 +687,92 @@ func _spawn_soul_entities(dt: float, b: Rect2) -> void:
 
 	match _soul_type:
 		SoulType.SHOOT_YELLOW:
-			if _spawn_a >= 0.78:
-				_spawn_a = 0.0
-				_step_counter += 1
-				var rx := lerpf(b.position.x + 24.0, b.end.x - 24.0, fmod(float(_step_counter) * 0.31 + 0.15, 1.0))
-				var kind_str := "bubble" if classroom_index == 0 else "rumor"
-				_hazards.append({"pos": Vector2(rx, b.position.y + 8.0), "vel": Vector2(sin(float(_step_counter)) * 20.0, 56.0 * sp), "r": 10.5, "kind": kind_str, "life": 4.2})
+			var kind_str := "bubble" if classroom_index == 0 else "rumor"
+			match _wave_pattern:
+				0:
+					if _spawn_a >= 0.78:
+						_spawn_a = 0.0
+						_step_counter += 1
+						var rx := lerpf(b.position.x + 24.0, b.end.x - 24.0, fmod(float(_step_counter) * 0.31 + 0.15, 1.0))
+						var is_gold := (_step_counter % 4 == 0)
+						_hazards.append({"pos": Vector2(rx, b.position.y + 8.0), "vel": Vector2(sin(float(_step_counter)) * (36.0 if is_gold else 20.0), (76.0 if is_gold else 56.0) * sp), "r": 11.5 if is_gold else 10.5, "kind": kind_str, "gold": is_gold, "life": 4.2})
+				1:
+					if _spawn_a >= 0.85:
+						_spawn_a = 0.0
+						_step_counter += 1
+						var from_l := (_step_counter % 2 == 0)
+						var sx := (b.position.x + 18.0) if from_l else (b.end.x - 18.0)
+						var vx := (42.0 if from_l else -42.0) * sp
+						_hazards.append({"pos": Vector2(sx, b.position.y + 10.0), "vel": Vector2(vx, 58.0 * sp), "r": 10.0, "kind": kind_str, "life": 4.2})
+				2:
+					if _spawn_a >= 1.10:
+						_spawn_a = 0.0
+						_step_counter += 1
+						var spread := 36.0 + float(_step_counter % 3) * 26.0
+						var cx := b.get_center().x
+						_hazards.append({"pos": Vector2(cx - spread, b.position.y + 8.0), "vel": Vector2(14.0 * sp, 52.0 * sp), "r": 9.5, "kind": kind_str, "life": 4.2})
+						_hazards.append({"pos": Vector2(cx + spread, b.position.y + 8.0), "vel": Vector2(-14.0 * sp, 52.0 * sp), "r": 9.5, "kind": kind_str, "life": 4.2})
 		SoulType.DODGE_RED:
 			if classroom_index == 2:
-				if _spawn_a >= 0.72:
-					_spawn_a = 0.0
-					_step_counter += 1
-					var from_l := (_step_counter % 2 == 0)
-					var sx := (b.position.x - 8.0) if from_l else (b.end.x + 8.0)
-					var vx := (140.0 if from_l else -140.0) * sp
-					var ry := lerpf(b.position.y + 22.0, b.end.y - 22.0, fmod(float(_step_counter) * 0.37 + 0.1, 1.0))
-					_hazards.append({"pos": Vector2(sx, ry), "vel": Vector2(vx, 0.0), "r": 7.5, "kind": "wave", "life": 3.2})
+				match _wave_pattern:
+					0:
+						if _spawn_a >= 0.72:
+							_spawn_a = 0.0
+							_step_counter += 1
+							var from_l := (_step_counter % 2 == 0)
+							var sx := (b.position.x - 8.0) if from_l else (b.end.x + 8.0)
+							var vx := (140.0 if from_l else -140.0) * sp
+							var ry := lerpf(b.position.y + 22.0, b.end.y - 22.0, fmod(float(_step_counter) * 0.37 + 0.1, 1.0))
+							_hazards.append({"pos": Vector2(sx, ry), "vel": Vector2(vx, 0.0), "r": 7.5, "kind": "wave", "life": 3.2})
+					1:
+						if _spawn_a >= 0.65:
+							_spawn_a = 0.0
+							_step_counter += 1
+							var rx := lerpf(b.position.x + 22.0, b.end.x - 22.0, fmod(float(_step_counter) * 0.29 + 0.12, 1.0))
+							_hazards.append({"pos": Vector2(rx, b.position.y - 6.0), "vel": Vector2(sin(float(_step_counter)) * 32.0 * sp, 108.0 * sp), "r": 7.0, "kind": "wave", "life": 3.0})
+					2:
+						if _spawn_a >= 0.78:
+							_spawn_a = 0.0
+							_step_counter += 1
+							if _step_counter % 2 == 0:
+								var ry := lerpf(b.position.y + 24.0, b.end.y - 24.0, fmod(float(_step_counter) * 0.41, 1.0))
+								_hazards.append({"pos": Vector2(b.position.x - 8.0, ry), "vel": Vector2(135.0 * sp, 0.0), "r": 7.5, "kind": "wave", "life": 3.2})
+							else:
+								var rx := lerpf(b.position.x + 24.0, b.end.x - 24.0, fmod(float(_step_counter) * 0.43, 1.0))
+								_hazards.append({"pos": Vector2(rx, b.end.y + 8.0), "vel": Vector2(0.0, -108.0 * sp), "r": 7.5, "kind": "wave", "life": 3.0})
 				if _spawn_b >= 1.55:
 					_spawn_b = 0.0
 					var gx := randf_range(b.position.x + 28.0, b.end.x - 28.0)
 					var gy := randf_range(b.position.y + 26.0, b.end.y - 26.0)
 					_good_items.append({"pos": Vector2(gx, gy), "vel": Vector2.ZERO, "life": 4.0})
 			else:
-				if _spawn_a >= 1.15:
-					_spawn_a = 0.0
-					_step_counter += 1
-					var rx := randf_range(b.position.x + 24.0, b.end.x - 24.0)
-					_hazards.append({"pos": Vector2(rx, b.position.y + 8.0), "vel": Vector2(0.0, 88.0 * sp), "r": 6.5, "kind": "wave", "life": 3.0})
+				match _wave_pattern:
+					0:
+						if _spawn_a >= 1.15:
+							_spawn_a = 0.0
+							_step_counter += 1
+							var rx := randf_range(b.position.x + 24.0, b.end.x - 24.0)
+							_hazards.append({"pos": Vector2(rx, b.position.y + 8.0), "vel": Vector2(0.0, 88.0 * sp), "r": 6.5, "kind": "wave", "life": 3.0})
+					1:
+						if _spawn_a >= 1.05:
+							_spawn_a = 0.0
+							_step_counter += 1
+							var from_l := (_step_counter % 2 == 0)
+							var sx := (b.position.x - 6.0) if from_l else (b.end.x + 6.0)
+							var ry := randf_range(b.position.y + 22.0, b.end.y - 22.0)
+							_hazards.append({"pos": Vector2(sx, ry), "vel": Vector2((112.0 if from_l else -112.0) * sp, 0.0), "r": 6.5, "kind": "wave", "life": 3.0})
+					2:
+						if _spawn_a >= 1.25:
+							_spawn_a = 0.0
+							_step_counter += 1
+							var corner := Vector2(b.position.x + 12.0, b.position.y + 12.0) if (_step_counter % 2 == 0) else Vector2(b.end.x - 12.0, b.position.y + 12.0)
+							var dir_c := (_soul_pos - corner).normalized()
+							_hazards.append({"pos": corner, "vel": dir_c * 96.0 * sp, "r": 6.5, "kind": "wave", "life": 3.2})
+			if _spawn_b >= 2.1 and _good_items.size() < 2:
+				_spawn_b = 0.0
+				var gx := randf_range(b.position.x + 24.0, b.end.x - 24.0)
+				var gy := randf_range(b.position.y + 24.0, b.end.y - 24.0)
+				_good_items.append({"pos": Vector2(gx, gy), "vel": Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0)), "life": 4.0})
 
 func _update_soul_entities(dt: float, b: Rect2) -> void:
 	for pi in range(_pulses.size() - 1, -1, -1):
@@ -709,9 +787,12 @@ func _update_soul_entities(dt: float, b: Rect2) -> void:
 		for hi in range(_hazards.size() - 1, -1, -1):
 			var hz: Dictionary = _hazards[hi]
 			if ppos.distance_squared_to(hz["pos"] as Vector2) <= 324.0:
+				var is_gold := bool(hz.get("gold", false))
 				_hazards.remove_at(hi)
-				_add_harmony(12.0)
-				_play_sfx(_sfx_good, 1.25)
+				_add_harmony(20.0 if is_gold else 12.0)
+				if is_gold and hp < max_hp:
+					hp += 1
+				_play_sfx(_sfx_good, 1.45 if is_gold else 1.25)
 				consumed = true
 				break
 		if consumed:
@@ -785,27 +866,28 @@ func _select_menu(visual_slot: int) -> void:
 
 func _execute_logical_menu(logical_action: int) -> void:
 	match logical_action:
-		0: # VALOR
+		0:
 			_valor_cursor = -0.96
 			_valor_dir = 1.0
 			_valor_resolved = false
 			phase = Phase.VALOR_BAR
 			_play_sfx(_sfx_select, 1.15)
-		1: # ACT
+		1:
 			_sub_index = 0
 			phase = Phase.SUB_ACT
 			_play_sfx(_sfx_select, 1.1)
-		2: # ITEM
+		2:
 			if heal_uses_left <= 0:
-				_dialog_text = "* Ya compartiste todos los termos de descanso."
-				phase = Phase.DIALOG
+				_dialog_text = "* Ya compartiste todos los termos de descanso. Elige otra acción."
+				_play_sfx(_sfx_select, 0.85)
+				phase = Phase.MENU
 			else:
 				heal_uses_left -= 1
 				hp = mini(max_hp, hp + 14)
 				_dialog_text = "* Tomas un sorbo de atole caliente y respiras hondo. (+14 HP)"
 				_play_sfx(_sfx_good, 1.1)
 				phase = Phase.DIALOG
-		3: # PIEDAD
+		3:
 			if harmony >= 100.0:
 				_dialog_text = "* %s queda en paz.\n* «%s»" % [str(_config.get("eco_name", "El salón")), str(_config.get("pity_win_quote", ""))]
 				_eco_quote = str(_config.get("pity_win_quote", ""))
@@ -815,6 +897,7 @@ func _execute_logical_menu(logical_action: int) -> void:
 				_dialog_text = "* Aún falta armonía (%d%% / 100%%). Usa VALOR o ACT.\n* «%s»" % [int(round(harmony)), str(_config.get("pity_fail_quote", ""))]
 				_play_sfx(_sfx_select, 0.9)
 				phase = Phase.DIALOG
+	_queue_redraw_all()
 
 func _resolve_valor_bar() -> void:
 	if _valor_resolved:
@@ -850,6 +933,7 @@ func _activate_act(act_idx: int) -> void:
 		_enter_ready_menu()
 	else:
 		phase = Phase.DIALOG
+		_queue_redraw_all()
 
 func answer_quiz(opt_idx: int) -> void:
 	var questions: Array = _config.get("questions", [])
@@ -867,7 +951,6 @@ func answer_quiz(opt_idx: int) -> void:
 	else:
 		hp = maxi(0, hp - 4)
 		_eco_shake = 3.5
-		_add_harmony(15.0)
 		_play_sfx(_sfx_hurt, 1.0)
 	_quiz_index += 1
 	_dialog_text = str(chosen.get("react", ""))
@@ -876,8 +959,10 @@ func answer_quiz(opt_idx: int) -> void:
 		_dialog_text = "* Respira hondo. Aquí nadie pierde para siempre; inténtalo de nuevo."
 	elif harmony >= 100.0:
 		_enter_ready_menu()
+		return
 	else:
 		phase = Phase.MENU
+	_queue_redraw_all()
 
 func _input(event: InputEvent) -> void:
 	if _emitted_finished:
@@ -891,6 +976,8 @@ func _input(event: InputEvent) -> void:
 			hit_exit = _get_standalone_exit_rect().has_point((event as InputEventMouseButton).position)
 		elif event is InputEventScreenTouch and is_real_touch and (event as InputEventScreenTouch).pressed:
 			hit_exit = _get_standalone_exit_rect().has_point((event as InputEventScreenTouch).position)
+		elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			hit_exit = true
 		if hit_exit:
 			_finish(false)
 			_mark_handled()
@@ -948,11 +1035,13 @@ func _input(event: InputEvent) -> void:
 		Phase.INTRO:
 			if confirm:
 				phase = Phase.MENU
+				_queue_redraw_all()
 				_mark_handled()
 		Phase.MENU:
 			if dx != 0:
 				_menu_index = posmod(_menu_index + dx, 4)
 				_play_sfx(_sfx_select, 1.0)
+				_queue_redraw_all()
 				_mark_handled()
 			elif confirm:
 				_select_menu(_menu_index)
@@ -961,9 +1050,11 @@ func _input(event: InputEvent) -> void:
 			if dx != 0 or dy != 0:
 				_sub_index = posmod(_sub_index + dx + dy, 2)
 				_play_sfx(_sfx_select, 1.0)
+				_queue_redraw_all()
 				_mark_handled()
 			elif back:
 				phase = Phase.MENU
+				_queue_redraw_all()
 				_mark_handled()
 			elif confirm:
 				_activate_act(_sub_index)
@@ -972,9 +1063,11 @@ func _input(event: InputEvent) -> void:
 			if dy != 0:
 				_quiz_selected = posmod(_quiz_selected + dy, 3)
 				_play_sfx(_sfx_select, 1.0)
+				_queue_redraw_all()
 				_mark_handled()
 			elif back:
 				phase = Phase.MENU
+				_queue_redraw_all()
 				_mark_handled()
 			elif confirm:
 				answer_quiz(_quiz_selected)
@@ -1003,8 +1096,10 @@ func _input(event: InputEvent) -> void:
 				_mark_handled()
 
 func _handle_dodging_input(event: InputEvent, is_real_mouse: bool, is_real_touch: bool) -> void:
-	if _soul_type == SoulType.SHOOT_YELLOW and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_SPACE, KEY_Z, KEY_ENTER]:
+	if _soul_type == SoulType.SHOOT_YELLOW:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE, KEY_Z, KEY_ENTER]:
+			_fire_lantern_pulse()
+		elif event is InputEventJoypadButton and event.pressed and not event.is_echo() and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_X]:
 			_fire_lantern_pulse()
 
 	if is_real_mouse:
@@ -1051,6 +1146,7 @@ func _handle_pointer_press(pos: Vector2) -> void:
 	match phase:
 		Phase.INTRO:
 			phase = Phase.MENU
+			_queue_redraw_all()
 		Phase.MENU:
 			var rects := _get_menu_rects()
 			for i in range(rects.size()):
@@ -1067,6 +1163,7 @@ func _handle_pointer_press(pos: Vector2) -> void:
 			for i in range(mrects.size()):
 				if mrects[i].has_point(pos):
 					phase = Phase.MENU
+					_queue_redraw_all()
 					return
 		Phase.QUIZ:
 			var qrects := _get_quiz_option_rects()
@@ -1108,15 +1205,24 @@ func _draw_pixel_heart(target: Control, center: Vector2, col: Color, px: float =
 				var pt := center + Vector2((float(rx) - 4.0) * px, (float(ry) - 3.5) * px)
 				target.draw_rect(Rect2(pt, Vector2(px, px)), col)
 
+func _is_female_hero() -> bool:
+	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+	if gs and "selected_character" in gs:
+		return int(gs.get("selected_character")) == 1
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree and (ml as SceneTree).root:
+		var root_gs := (ml as SceneTree).root.get_node_or_null("GameSettings")
+		if root_gs and "selected_character" in root_gs:
+			return int(root_gs.get("selected_character")) == 1
+	return false
+
 func _on_bg_draw() -> void:
 	var vp := _get_vp_size()
 	var sr := _get_safe_rect()
 	var font := ThemeDB.fallback_font
 
-	# Fondo negro 100% opaco estilo Undertale
 	_bg_canvas.draw_rect(Rect2(Vector2.ZERO, vp), Color.BLACK)
 
-	# Cabecera limpia con retrato del aliado encuadrado (sin flotar en bordes)
 	var title_x := sr.position.x + 8.0
 	if _ally_tex != null:
 		var icon_r := Rect2(title_x, sr.position.y + 4.0, 26.0, 26.0)
@@ -1147,7 +1253,6 @@ func _on_bg_draw() -> void:
 		_bg_canvas.draw_rect(er, Color(1.0, 0.55, 0.14), false, 2.0)
 		_bg_canvas.draw_string(font, Vector2(er.position.x + 15.0, er.position.y + 17.0), "Salir", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 
-	# Eco Escolar B&N pixel-art arriba de la caja + globo de diálogo blanco
 	var eco_y := maxf(sr.position.y + 84.0, _current_box_rect.position.y - 58.0)
 	var eco_pos := Vector2(sr.get_center().x + randf_range(-_eco_shake, _eco_shake), eco_y + sin(_time * 2.2) * 2.0)
 	_draw_eco_bw_sprite(eco_pos)
@@ -1165,21 +1270,19 @@ func _on_bg_draw() -> void:
 	if _special_tex != null and (phase == Phase.DIALOG or phase == Phase.VALOR_BAR):
 		_bg_canvas.draw_texture_rect(_special_tex, Rect2(eco_pos + Vector2(-84, -22), Vector2(40, 40)), false)
 
-	# Pista FUERA y ARRIBA de la caja blanca para que nada la tape
 	if phase == Phase.DODGING or phase == Phase.QUIZ:
 		var hint_s := str(_config.get("dodge_hint", ""))
 		_bg_canvas.draw_string(font, Vector2(sr.position.x, _current_box_rect.position.y - 8.0), hint_s, HORIZONTAL_ALIGNMENT_CENTER, int(sr.size.x), 11, Color(0.76, 0.90, 1.0))
 
-	# Borde blanco 4px clásico de la caja Undertale
 	_bg_canvas.draw_rect(_current_box_rect, Color.BLACK)
 	_bg_canvas.draw_rect(_current_box_rect, Color.WHITE, false, 4.0)
 
-	# Barra inferior anclada al ancho fijo de los 4 botones (cero solapamiento con el cuadro)
 	var mrects := _get_menu_rects()
 	var row_left := mrects[0].position.x
 	var row_right := mrects[3].end.x
 	var hp_y := _current_box_rect.end.y + 22.0
-	_bg_canvas.draw_string(font, Vector2(row_left, hp_y), "GUARDIÁN   LV 1   HP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+	var hero_tag := "GUARDIANA" if _is_female_hero() else "GUARDIÁN"
+	_bg_canvas.draw_string(font, Vector2(row_left, hp_y), "%s   LV 1   HP" % hero_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 	var hp_bar := Rect2(row_left + 160.0, hp_y - 12.0, 96.0, 14.0)
 	_bg_canvas.draw_rect(hp_bar, Color(0.85, 0.12, 0.14))
 	_bg_canvas.draw_rect(Rect2(hp_bar.position, Vector2(hp_bar.size.x * (float(hp) / float(max_hp)), hp_bar.size.y)), Color(1.0, 0.92, 0.18))
@@ -1187,7 +1290,6 @@ func _on_bg_draw() -> void:
 	var badge := str(_config.get("mode_badge", ""))
 	_bg_canvas.draw_string(font, Vector2(row_right - 120.0, hp_y), badge, HORIZONTAL_ALIGNMENT_RIGHT, 120, 11, Color(0.75, 0.90, 1.0))
 
-	# 4 botones naranjas clásicos de Undertale
 	var icons: Array[String] = ["★", ")))", "♠", "×"]
 	for slot in range(4):
 		var r := mrects[slot]
@@ -1207,58 +1309,111 @@ func _on_bg_draw() -> void:
 
 func _draw_eco_bw_sprite(center: Vector2) -> void:
 	var happy := (harmony >= 70.0)
+	var px := 3.5
+	var grid: Array[String] = []
 	match classroom_index:
-		0: # Matraz Murmullo
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-8, -30), Vector2(16, 12)), Color.WHITE)
-			_bg_canvas.draw_polygon(PackedVector2Array([
-				center + Vector2(-8, -18), center + Vector2(8, -18),
-				center + Vector2(24, 22), center + Vector2(-24, 22),
-			]), [Color.WHITE])
-			_draw_eco_face(center + Vector2(0, 4), happy)
-		1: # Torre de Charolas
-			for k in range(3):
-				var ox := sin(_time * 2.5 + float(k)) * (1.0 if happy else 3.5)
-				_bg_canvas.draw_rect(Rect2(center + Vector2(-24 + ox, -20 + float(k) * 14.0), Vector2(48, 11)), Color.WHITE)
-			_draw_eco_face(center + Vector2(0, -2), happy)
-		2: # Micrófono Acoplado
-			_bg_canvas.draw_circle(center + Vector2(0, -14), 14.0, Color.WHITE)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-4, 0), Vector2(8, 22)), Color.WHITE)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-16, 20), Vector2(32, 6)), Color.WHITE)
-			_draw_eco_face(center + Vector2(0, -14), happy)
-		3: # Hilo Viral
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-22, -26), Vector2(44, 50)), Color.WHITE)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-18, -20), Vector2(36, 36)), Color.BLACK)
-			_bg_canvas.draw_circle(center + Vector2(-7, -6), 3.5, Color.WHITE)
-			_bg_canvas.draw_circle(center + Vector2(7, -6), 3.5, Color.WHITE)
-			if happy:
-				_bg_canvas.draw_arc(center + Vector2(0, 2), 6.0, 0.2, PI - 0.2, 8, Color.WHITE, 2.0)
-			else:
-				_bg_canvas.draw_line(center + Vector2(-7, 5), center + Vector2(7, 5), Color.WHITE, 2.0)
-		4: # Ventana Atajo.exe
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-28, -22), Vector2(56, 44)), Color.WHITE)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-24, -10), Vector2(48, 28)), Color.BLACK)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-11, -3), Vector2(5, 7)), Color.WHITE)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(6, -3), Vector2(5, 7)), Color.WHITE)
-			if happy:
-				_bg_canvas.draw_arc(center + Vector2(0, 5), 6.0, 0.2, PI - 0.2, 8, Color.WHITE, 2.0)
-			else:
-				_bg_canvas.draw_line(center + Vector2(-7, 9), center + Vector2(7, 9), Color.WHITE, 2.0)
-		5, _: # Sombras de la Grada
-			_bg_canvas.draw_circle(center + Vector2(0, -16), 14.0, Color.WHITE)
-			_bg_canvas.draw_rect(Rect2(center + Vector2(-16, -2), Vector2(32, 26)), Color.WHITE)
-			_draw_eco_face(center + Vector2(0, -16), happy)
-
-func _draw_eco_face(pos: Vector2, happy: bool) -> void:
+		0:
+			grid = [
+				"....XXXXXX....",
+				"..XXXXXXXXXX..",
+				".XXXX....XXXX.",
+				".XXX.XXXX.XXX.",
+				"XXXX.X..X.XXXX",
+				"XXXX......XXXX",
+				".XXXXXXXXXXXX.",
+				"..XXXXXXXXXX..",
+				"..XX.XXXX.XX..",
+				".XXX.XXXX.XXX.",
+				".XX...XX...XX.",
+			]
+		1:
+			grid = [
+				"....XXXXXX....",
+				"...XXXXXXXX...",
+				"..XXX....XXX..",
+				"..XX......XX..",
+				".XXXX....XXXX.",
+				".XXXXXXXXXXXX.",
+				".XXXXXXXXXXXX.",
+				"..XXXXXXXXXX..",
+				"...XXXXXXXX...",
+				"..XXX....XXX..",
+				".XXX......XXX.",
+			]
+		2:
+			grid = [
+				".....XXXX.....",
+				"...XXXXXXXX...",
+				"..XXXXXXXXXX..",
+				".XXX.XXXX.XXX.",
+				".XX..XXXX..XX.",
+				".XXXXXXXXXXXX.",
+				"..XXXXXXXXXX..",
+				"...XXXXXXXX...",
+				"..XXX.XX.XXX..",
+				".XXX..XX..XXX.",
+				".XX........XX.",
+			]
+		3:
+			grid = [
+				"..XXXXXXXXXX..",
+				".XXXXXXXXXXXX.",
+				".XX........XX.",
+				".XX.XX..XX.XX.",
+				".XX.XX..XX.XX.",
+				".XX........XX.",
+				".XX.XXXXXX.XX.",
+				".XXXXXXXXXXXX.",
+				"..XXXX..XXXX..",
+				"..XX......XX..",
+				".XX........XX.",
+			]
+		4:
+			grid = [
+				"...XXXXXXXX...",
+				"..XXXXXXXXXX..",
+				".XX..XXXX..XX.",
+				".XX..XXXX..XX.",
+				".XXXXXXXXXXXX.",
+				"..XXXXXXXXXX..",
+				".XXXX....XXXX.",
+				".XX.XXXXXX.XX.",
+				".XX.XXXXXX.XX.",
+				"..XX......XX..",
+				".XXX......XXX.",
+			]
+		5, _:
+			grid = [
+				"...XXXXXXXX...",
+				"..XXXXXXXXXX..",
+				".XXXXXXXXXXXX.",
+				"XXX..XXXX..XXX",
+				"XXX..XXXX..XXX",
+				".XXXXXXXXXXXX.",
+				".XXXXXXXXXXXX.",
+				"..XXXXXXXXXX..",
+				".XXXX....XXXX.",
+				".XXX......XXX.",
+				".XX........XX.",
+			]
+	var rows := grid.size()
+	var cols := grid[0].length()
+	var ox := center.x - float(cols) * px * 0.5
+	var oy := center.y - float(rows) * px * 0.5
+	var aura_col := Color(0.35, 0.95, 0.55, 0.16) if happy else Color(0.95, 0.28, 0.38, 0.14)
+	_bg_canvas.draw_rect(Rect2(ox - 6.0, oy - 6.0, float(cols) * px + 12.0, float(rows) * px + 12.0), aura_col)
+	for ry in range(rows):
+		var line := grid[ry]
+		for rx in range(cols):
+			if line[rx] == "X":
+				_bg_canvas.draw_rect(Rect2(ox + float(rx) * px, oy + float(ry) * px, px + 0.3, px + 0.3), Color.WHITE)
+	var eye_col := Color(0.25, 0.95, 0.50) if happy else Color(1.0, 0.22, 0.30)
+	_bg_canvas.draw_rect(Rect2(center.x - 10.0, center.y - 6.0, 5.0, 5.0), eye_col)
+	_bg_canvas.draw_rect(Rect2(center.x + 5.0, center.y - 6.0, 5.0, 5.0), eye_col)
 	if happy:
-		_bg_canvas.draw_line(pos + Vector2(-10, -2), pos + Vector2(-6, -6), Color.BLACK, 2.0)
-		_bg_canvas.draw_line(pos + Vector2(-6, -6), pos + Vector2(-2, -2), Color.BLACK, 2.0)
-		_bg_canvas.draw_line(pos + Vector2(2, -2), pos + Vector2(6, -6), Color.BLACK, 2.0)
-		_bg_canvas.draw_line(pos + Vector2(6, -6), pos + Vector2(10, -2), Color.BLACK, 2.0)
-		_bg_canvas.draw_arc(pos + Vector2(0, 2), 6.0, 0.2, PI - 0.2, 8, Color.BLACK, 2.0)
+		_bg_canvas.draw_rect(Rect2(center.x - 6.0, center.y + 4.0, 12.0, 3.0), Color.BLACK)
 	else:
-		_bg_canvas.draw_rect(Rect2(pos + Vector2(-9, -4), Vector2(5, 5)), Color.BLACK)
-		_bg_canvas.draw_rect(Rect2(pos + Vector2(4, -4), Vector2(5, 5)), Color.BLACK)
-		_bg_canvas.draw_line(pos + Vector2(-6, 6), pos + Vector2(6, 6), Color.BLACK, 2.0)
+		_bg_canvas.draw_rect(Rect2(center.x - 8.0, center.y + 4.0, 16.0, 3.0), Color.BLACK)
 
 func _on_box_draw() -> void:
 	var off := _box_clip.position
@@ -1317,7 +1472,6 @@ func _on_box_draw() -> void:
 		_draw_wrapped_text(_box_clip, font, Vector2(12.0, 22.0), bsz.x - 24.0, _dialog_text, 13, Color.WHITE)
 		return
 
-	# DODGING dentro de _box_clip (limpio, sin texto que estorbe)
 	if _pass_ring_active:
 		var rp := _pass_ring_pos - off
 		_box_clip.draw_arc(rp, 14.0, 0.0, TAU, 18, Color(1.0, 0.88, 0.24), 2.5)
@@ -1343,7 +1497,7 @@ func _on_box_draw() -> void:
 		_box_clip.draw_circle(hp_pos, float(hz.get("r", 7.0)), hcol)
 
 	var lsoul := _soul_pos - off
-	if _invuln_timer <= 0.0 or int(Time.get_ticks_msec() / 80) % 2 == 0:
+	if _invuln_timer <= 0.0 or floori(Time.get_ticks_msec() / 80.0) % 2 == 0:
 		_draw_pixel_heart(_box_clip, lsoul, soul_col, 1.8, _soul_type == SoulType.SHOOT_YELLOW)
 
 func _draw_wrapped_text(target: Control, font: Font, pos: Vector2, max_w: float, text: String, sz: int, col: Color) -> void:

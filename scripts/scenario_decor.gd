@@ -1,10 +1,6 @@
 extends Node2D
 class_name ScenarioDecor
 
-## Capa de vida ambiental sutil en perspectiva 3/4 para escenarios exteriores y salones.
-## Renderiza sobre el fondo y debajo de Entities y FogOverlay sin obstruir la jugabilidad
-## ni utilizar shaders incompatibles con gl_compatibility.
-
 @export var scenario_id: int = 1
 @export var is_classroom: bool = false
 @export var classroom_index: int = 0
@@ -17,10 +13,9 @@ var _is_mobile_throttle: bool = false
 var _particles: Array[Dictionary] = []
 var _accents: Array[Dictionary] = []
 var _sun_zones: Array[Dictionary] = []
+var _poly_buf: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 func _ready() -> void:
-	# Se posiciona justo después de Background en z_index = 0 para dibujar encima del fondo
-	# y siempre debajo de Entities (z_index = 0 posterior) y FogOverlay (z_index = 65).
 	z_index = 0
 	_is_mobile_throttle = MobileControls.is_touch_device()
 	_align_above_background()
@@ -35,7 +30,6 @@ func _align_above_background() -> void:
 	if bg != null and get_index() != bg.get_index() + 1:
 		parent_node.move_child.call_deferred(self, bg.get_index() + 1)
 
-## Configura la ambientación de partículas y destellos a partir del diccionario del nivel.
 func setup_decor(data: Dictionary, p_map_size: Vector2 = Vector2.ZERO) -> void:
 	scenario_id = int(data.get("id", scenario_id))
 	is_classroom = bool(data.get("is_classroom", false))
@@ -84,7 +78,6 @@ func _rebuild_decor() -> void:
 		_build_exterior_decor(rng)
 
 func _build_exterior_decor(rng: RandomNumberGenerator) -> void:
-	# Hojas y pétalos ligeros flotando con la brisa de Temoaya (12 partículas suaves)
 	var leaf_palette: Array[Color] = [
 		Color(0.55, 0.88, 0.45, 0.55),
 		Color(0.98, 0.94, 0.65, 0.50),
@@ -104,42 +97,34 @@ func _build_exterior_decor(rng: RandomNumberGenerator) -> void:
 			"is_leaf": true,
 		})
 
-	# Zonas de destello solar y pulsos dorados sobre puntos emblemáticos de cada escenario
 	match scenario_id:
 		1:
-			# Osito topiario, captador de agua y luminarias
 			_accents.append({ "pos": Vector2(416, 260), "radius": 28.0, "color": Color(1.0, 0.88, 0.42), "speed": 1.6 })
 			_accents.append({ "pos": Vector2(1260, 620), "radius": 44.0, "color": Color(0.55, 0.88, 1.0), "speed": 1.8 })
 			_sun_zones.append({ "rect": Rect2(140, 480, 140, 240), "angle": 0.18 })
 		2:
-			# Jardinera norte y patio de cafetería
 			for jx in [280.0, 640.0, 1020.0, 1340.0]:
 				_accents.append({ "pos": Vector2(jx, 160.0), "radius": 24.0, "color": Color(0.98, 0.90, 0.46), "speed": 1.5 })
 			_sun_zones.append({ "rect": Rect2(460, 220, 220, 140), "angle": 0.20 })
 		3:
-			# Destellos del Arcotecho y Punto de Reunión en Plaza Cívica
 			_accents.append({ "pos": Vector2(860, 500), "radius": 46.0, "color": Color(0.45, 0.95, 0.62), "speed": 1.7 })
 			for ax in range(320, 1450, 240):
 				_sun_zones.append({ "rect": Rect2(float(ax), 210.0, 52.0, 560.0), "angle": 0.14 })
 		4:
-			# Pinos del Jardín Mirador y andador
 			for px in [160.0, 540.0, 920.0, 1280.0]:
 				_accents.append({ "pos": Vector2(px, 640.0), "radius": 28.0, "color": Color(0.98, 0.92, 0.50), "speed": 1.4 })
 			_sun_zones.append({ "rect": Rect2(260, 424, 160, 150), "angle": 0.22 })
 			_sun_zones.append({ "rect": Rect2(920, 424, 160, 150), "angle": 0.22 })
 		5:
-			# Asta Bandera y rampa oriente
 			_accents.append({ "pos": Vector2(480, 770), "radius": 36.0, "color": Color(1.0, 0.90, 0.44), "speed": 1.5 })
 			_sun_zones.append({ "rect": Rect2(1140, 535, 190, 140), "angle": 0.18 })
 		_:
-			# Destellos solares en Cancha de Usos Múltiples y copa
 			_accents.append({ "pos": Vector2(736, 368), "radius": 52.0, "color": Color(1.0, 0.88, 0.38), "speed": 1.8 })
 			_accents.append({ "pos": Vector2(1180, 368), "radius": 34.0, "color": Color(1.0, 0.94, 0.50), "speed": 2.2 })
 			_sun_zones.append({ "rect": Rect2(290, 80, 140, 520), "angle": 0.20 })
 			_sun_zones.append({ "rect": Rect2(960, 80, 140, 520), "angle": 0.20 })
 
 func _build_classroom_decor(rng: RandomNumberGenerator) -> void:
-	# Motas de polvo iluminadas derivando lentamente en haces solares o iluminación del aula
 	var x_windows: Array[Vector2] = []
 	match classroom_index:
 		0: x_windows = [Vector2(660, 760)]
@@ -164,34 +149,32 @@ func _build_classroom_decor(rng: RandomNumberGenerator) -> void:
 			"span": win_span,
 		})
 
-	# Brillo tenue en pizarrones, lámparas o monitores según el salón
 	match classroom_index:
 		0:
-			# Matraces luminosos y pizarrón en Laboratorio
 			_accents.append({ "pos": Vector2(248, 208), "radius": 20.0, "color": Color(0.35, 0.85, 1.0), "speed": 2.0 })
 			_accents.append({ "pos": Vector2(458, 302), "radius": 20.0, "color": Color(0.50, 0.95, 0.45), "speed": 2.2 })
 		1:
-			# Pizarrón y haces de aula
 			_sun_zones.append({ "rect": Rect2(70, 90, 115, 290), "angle": 0.24 })
 			_sun_zones.append({ "rect": Rect2(640, 90, 110, 290), "angle": 0.24 })
 		2:
-			# Estrado cívico y estandarte
 			_accents.append({ "pos": Vector2(400, 125), "radius": 32.0, "color": Color(1.0, 0.88, 0.40), "speed": 1.5 })
 		3:
-			# Lámparas cálidas de biblioteca
 			for lx in [351.0, 110.0, 215.0, 320.0]:
 				var ly := 112.0 if lx > 340.0 else 184.0
 				_accents.append({ "pos": Vector2(lx, ly), "radius": 22.0, "color": Color(1.0, 0.86, 0.42), "speed": 1.6 })
 		4:
-			# Brillo tenue de pantallas de cómputo y pizarrón digital
 			for ty in [204.0, 289.0]:
 				for cx in [117.0, 185.0, 253.0]:
 					_accents.append({ "pos": Vector2(cx, ty), "radius": 18.0, "color": Color(0.35, 0.82, 1.0), "speed": 2.4 })
 		_:
-			# Reflejo del centro de la duela deportiva y marcador
 			_accents.append({ "pos": Vector2(400, 277), "radius": 42.0, "color": Color(1.0, 0.90, 0.55), "speed": 1.4 })
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if _particles.is_empty() and _accents.is_empty() and _sun_zones.is_empty():
+		return
+
 	_time += delta
 	var w := maxf(64.0, map_size.x)
 	var h := maxf(64.0, map_size.y)
@@ -220,30 +203,24 @@ func _process(delta: float) -> void:
 
 		p["pos"] = pos
 
-	if _is_mobile_throttle:
-		_redraw_accum += delta
-		if _redraw_accum >= 0.033:
-			_redraw_accum = 0.0
-			queue_redraw()
-	else:
+	var interval := 0.05 if _is_mobile_throttle else 0.033
+	_redraw_accum += delta
+	if _redraw_accum >= interval:
+		_redraw_accum = 0.0
 		queue_redraw()
 
 func _draw() -> void:
-	# 1. Bandas sutiles de luz solar diagonal
 	for sz in _sun_zones:
 		var r: Rect2 = sz["rect"]
-		var skew: float = r.size.y * float(sz.get("angle", 0.2))
+		var skew_offset: float = r.size.y * float(sz.get("angle", 0.2))
 		var pulse := 0.85 + 0.15 * sin(_time * 0.9 + r.position.x * 0.01)
 		var c := Color(ambient_light_color.r, ambient_light_color.g, ambient_light_color.b, 0.045 * pulse)
-		var poly := PackedVector2Array([
-			r.position,
-			Vector2(r.end.x, r.position.y),
-			Vector2(r.end.x + skew, r.end.y),
-			Vector2(r.position.x + skew, r.end.y),
-		])
-		draw_colored_polygon(poly, c)
+		_poly_buf[0] = r.position
+		_poly_buf[1] = Vector2(r.end.x, r.position.y)
+		_poly_buf[2] = Vector2(r.end.x + skew_offset, r.end.y)
+		_poly_buf[3] = Vector2(r.position.x + skew_offset, r.end.y)
+		draw_colored_polygon(_poly_buf, c)
 
-	# 2. Pulsos suaves sobre puntos de interés / lámparas / jardineras
 	for ac in _accents:
 		var ap: Vector2 = ac["pos"]
 		var rad: float = float(ac["radius"])
@@ -253,7 +230,6 @@ func _draw() -> void:
 		draw_circle(ap, rad * (0.92 + 0.12 * wave), Color(col.r, col.g, col.b, 0.06 + 0.05 * wave))
 		draw_circle(ap, rad * 0.45, Color(col.r, col.g, col.b, 0.07 + 0.06 * wave))
 
-	# 3. Hojas en exterior o motas de polvo iluminadas en salones
 	for p in _particles:
 		var pos: Vector2 = p["pos"]
 		var sz: float = float(p["size"])
@@ -262,13 +238,11 @@ func _draw() -> void:
 			var ang := _time * 1.8 + float(p["phase"])
 			var dx := cos(ang) * sz
 			var dy := sin(ang) * sz * 0.65
-			var leaf_poly := PackedVector2Array([
-				pos + Vector2(-dx, -dy),
-				pos + Vector2(dy * 0.6, -dx * 0.6),
-				pos + Vector2(dx, dy),
-				pos + Vector2(-dy * 0.6, dx * 0.6),
-			])
-			draw_colored_polygon(leaf_poly, col)
+			_poly_buf[0] = pos + Vector2(-dx, -dy)
+			_poly_buf[1] = pos + Vector2(dy * 0.6, -dx * 0.6)
+			_poly_buf[2] = pos + Vector2(dx, dy)
+			_poly_buf[3] = pos + Vector2(-dy * 0.6, dx * 0.6)
+			draw_colored_polygon(_poly_buf, col)
 		else:
 			var twinkle := 0.45 + 0.55 * (0.5 + 0.5 * sin(_time * float(p["freq"]) * 1.4 + float(p["phase"])))
 			draw_circle(pos, sz, Color(col.r, col.g, col.b, col.a * twinkle))

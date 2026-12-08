@@ -1,10 +1,6 @@
 extends Node2D
 class_name Level
 
-## Controlador de escenario individual en perspectiva 3/4.
-## Carga la imagen de fondo, genera límites perimetrales y obstáculos,
-## e instancia al jugador, enemigos y la meta con ordenamiento Y-Sort.
-
 signal player_health_changed(current: int, max_hp: int)
 signal player_died
 signal enemy_defeated(enemy: Enemy)
@@ -19,10 +15,13 @@ signal player_inventory_changed(item_id: String, item_info: Dictionary)
 signal esperanza_timer_updated(remaining: float, duration: float)
 
 const ESPERANZA_DURATION: float = 15.0
+const MAX_PROJECTILE_POOL: int = 96
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const GOAL_SCENE := preload("res://scenes/goal.tscn")
+const PROJECTILE_SCENE := preload("res://scenes/projectile.tscn")
+const HEART_TEX := preload("res://assets/sprites/corazon_lleno.png")
 const BossClass := preload("res://scripts/boss.gd")
 const StudentClass := preload("res://scripts/student.gd")
 const ClassroomDoorClass := preload("res://scripts/classroom_door.gd")
@@ -72,6 +71,95 @@ var _last_celebration_sec: int = -1
 var celebration_students: Array[Node2D] = []
 var last_boss_banner_text: String = ""
 
+var _projectile_pool: Array[Projectile] = []
+var _cached_enemies: Array = []
+var _cached_enemy_projectiles: Array = []
+var _cache_refresh_timer: float = 0.0
+
+func _get_game_settings() -> Node:
+	if is_inside_tree() and get_tree() and get_tree().root:
+		return get_tree().root.get_node_or_null("GameSettings")
+	var p := get_parent()
+	while p != null:
+		var found := p.get_node_or_null("GameSettings")
+		if found != null:
+			return found
+		p = p.get_parent()
+	return null
+
+func _get_fx() -> Node:
+	if is_inside_tree() and get_tree() and get_tree().root:
+		return get_tree().root.get_node_or_null("Fx")
+	var p := get_parent()
+	while p != null:
+		var found := p.get_node_or_null("Fx")
+		if found != null:
+			return found
+		p = p.get_parent()
+	return null
+
+func _exit_tree() -> void:
+	for p in _projectile_pool:
+		if is_instance_valid(p):
+			if p.is_inside_tree():
+				p.queue_free()
+			else:
+				p.free()
+	_projectile_pool.clear()
+
+func acquire_projectile() -> Projectile:
+	var shot: Projectile = null
+	while not _projectile_pool.is_empty():
+		var cand: Projectile = _projectile_pool.pop_back()
+		if is_instance_valid(cand):
+			shot = cand
+			break
+	if shot == null:
+		shot = PROJECTILE_SCENE.instantiate() as Projectile
+	shot.reset_for_pool()
+	shot._pool_owner = self
+	return shot
+
+func recycle_projectile(proj: Projectile) -> void:
+	if not is_instance_valid(proj):
+		return
+	_do_recycle_projectile.call_deferred(proj)
+
+func _do_recycle_projectile(proj: Projectile) -> void:
+	if not is_instance_valid(proj):
+		return
+	if not is_inside_tree() or is_queued_for_deletion():
+		if proj.get_parent() != null:
+			proj.get_parent().remove_child(proj)
+		proj.free()
+		return
+	if proj.get_parent() != null:
+		proj.get_parent().remove_child(proj)
+	if _projectile_pool.size() < MAX_PROJECTILE_POOL:
+		_projectile_pool.append(proj)
+	else:
+		proj.free()
+
+func get_cached_enemies() -> Array:
+	return _cached_enemies
+
+func get_cached_enemy_projectiles() -> Array:
+	if is_inside_tree() and get_tree():
+		return get_tree().get_nodes_in_group("enemy_projectiles")
+	return _cached_enemy_projectiles
+
+func _refresh_entity_caches() -> void:
+	_cached_enemies.clear()
+	if enemies_container != null and is_instance_valid(enemies_container):
+		for e in enemies_container.get_children():
+			if is_instance_valid(e):
+				_cached_enemies.append(e)
+	_cached_enemy_projectiles.clear()
+	if is_inside_tree() and get_tree():
+		for ep in get_tree().get_nodes_in_group("enemy_projectiles"):
+			if is_instance_valid(ep) and not bool(ep.get("_done")):
+				_cached_enemy_projectiles.append(ep)
+
 func _ensure_nodes() -> void:
 	if background == null:
 		background = get_node_or_null("Background")
@@ -84,7 +172,7 @@ func _ensure_nodes() -> void:
 	if enemies_container == null and entities != null:
 		enemies_container = entities.get_node_or_null("Enemies")
 
-## Configura el escenario a partir de un diccionario de definición de nivel
+# --- Configuracion de Nivel ---
 func setup_level(data: Dictionary) -> void:
 	_ensure_nodes()
 	level_data = data
@@ -95,7 +183,6 @@ func setup_level(data: Dictionary) -> void:
 	if enemies_container:
 		enemies_container.y_sort_enabled = true
 
-	# 1. Cargar imagen de fondo del escenario
 	var image_path: String = data.get("scenario_image", "")
 	var tex: Texture2D = null
 	if ResourceLoader.exists(image_path):
@@ -114,7 +201,6 @@ func setup_level(data: Dictionary) -> void:
 	else:
 		map_size = Vector2(1200, 800)
 
-	# 1.5. Instanciar capa ambiental decorativa sobre el suelo y debajo de Entities
 	if scenario_decor and is_instance_valid(scenario_decor):
 		scenario_decor.queue_free()
 	scenario_decor = ScenarioDecorClass.new()
@@ -123,13 +209,9 @@ func setup_level(data: Dictionary) -> void:
 		move_child(scenario_decor, background.get_index() + 1)
 	scenario_decor.setup_decor(data, map_size)
 
-	# 2. Configurar colisiones de frontera exterior
 	_build_boundary_walls(map_size)
-
-	# 3. Construir obstáculos sólidos del escenario
 	_build_obstacles(data.get("obstacles", []))
 
-	# 4. Instanciar al jugador
 	player = PLAYER_SCENE.instantiate()
 	player.position = data.get("player_spawn", Vector2(90.0, map_size.y * 0.5))
 	if entities:
@@ -142,7 +224,6 @@ func setup_level(data: Dictionary) -> void:
 	if player.has_signal("esperanza_activated"):
 		player.esperanza_activated.connect(_on_esperanza_activated)
 
-	# Ajustar límites de cámara a las dimensiones del mapa
 	if player.camera:
 		player.camera.limit_left = 0
 		player.camera.limit_top = 0
@@ -150,7 +231,6 @@ func setup_level(data: Dictionary) -> void:
 		player.camera.limit_bottom = int(map_size.y)
 		player.camera.reset_smoothing()
 
-	# 5. Instanciar la meta de salida (inicia bloqueada hasta vencer al jefe)
 	goal = GOAL_SCENE.instantiate()
 	goal.position = data.get("goal_position", Vector2(map_size.x - 90.0, map_size.y * 0.5))
 	goal.level_ref = self
@@ -160,7 +240,6 @@ func setup_level(data: Dictionary) -> void:
 	goal.set_locked(true)
 	goal.player_reached_goal.connect(_on_goal_reached)
 
-	# 5.5. Instanciar entrada al salón de clases en el exterior si aplica
 	has_classroom = data.has("classroom_entrance_pos") and not data.get("is_classroom", false)
 	is_classroom_cleared = data.get("is_classroom_cleared", false)
 	if has_classroom:
@@ -173,7 +252,6 @@ func setup_level(data: Dictionary) -> void:
 		if entities:
 			entities.add_child(classroom_door)
 
-	# 6. Instanciar estudiantes secundarios (alumnos del CEMSaD 22)
 	students.clear()
 	var student_list: Array = data.get("students", [])
 	for s_info in student_list:
@@ -188,16 +266,8 @@ func setup_level(data: Dictionary) -> void:
 			entities.add_child(student)
 		students.append(student)
 
-	# 7. Configuración de dificultad, estado guardado al salir de un salón, niebla y cuota de antivalores
-	var gs: Node = null
-	if is_inside_tree():
-		gs = get_node_or_null("/root/GameSettings")
-	if gs == null:
-		var p := get_parent()
-		while p != null and gs == null:
-			gs = p.get_node_or_null("GameSettings")
-			p = p.get_parent()
-	is_hard_mode = (gs != null and gs.get("difficulty") == 2)
+	var gs := _get_game_settings()
+	is_hard_mode = (gs != null and int(gs.get("difficulty")) == 2)
 	var is_classroom: bool = data.get("is_classroom", false)
 	var returning_from_classroom: bool = data.get("returning_from_classroom", false)
 	var exterior_already_cleared: bool = data.get("exterior_boss_defeated", false)
@@ -215,7 +285,6 @@ func setup_level(data: Dictionary) -> void:
 	_hard_enemies_spawned = clampi(defeated_in_level, 0, 10) if is_hard_mode else 0
 	_hard_wave_active_count = 0
 
-	# Instanciar Niebla del Desinterés (activa en salones o en modo difícil cuando aún no se limpia la zona)
 	if is_classroom or is_hard_mode:
 		fog_overlay = FogOverlayClass.new()
 		fog_overlay.map_size = map_size
@@ -231,14 +300,12 @@ func setup_level(data: Dictionary) -> void:
 			fog_overlay.set_fog(false, true)
 
 	if exterior_already_cleared:
-		# Si la zona exterior ya fue limpiada antes de entrar al salón, no reaparecer enemigos inmóviles
 		if goal and is_instance_valid(goal):
 			goal.unlock()
 		for s in students:
 			if is_instance_valid(s):
 				s.cheer_up()
 	else:
-		# 8. Instanciar grupo de enemigos en posiciones seguras respecto a la salida del jugador
 		var enemy_list: Array = data.get("enemies", [])
 		var grace_sec: float = 1.2 if returning_from_classroom else 0.0
 		if is_hard_mode:
@@ -261,7 +328,6 @@ func setup_level(data: Dictionary) -> void:
 					enemy.player = player
 					enemy.spawn_grace_timer = grace_sec
 					if is_classroom:
-						# En el salón de clases, rodean al alumno y atacan de inmediato al ver al héroe
 						enemy.wander_radius = 25.0
 						enemy.detection_range = 360.0
 					enemy.defeated.connect(_on_enemy_defeated, CONNECT_DEFERRED)
@@ -339,6 +405,11 @@ func _spawn_hard_wave(count: int, grace_sec: float = 0.0) -> void:
 		_hard_wave_active_count += 1
 
 func _physics_process(delta: float) -> void:
+	_cache_refresh_timer -= delta
+	if _cache_refresh_timer <= 0.0:
+		_cache_refresh_timer = 0.05
+		_refresh_entity_caches()
+
 	if is_final_boss_celebrating:
 		_update_final_boss_celebration(delta)
 
@@ -354,7 +425,6 @@ func _physics_process(delta: float) -> void:
 			_titanor_esperanza_drop_timer = 42.0 if is_hard_mode else 30.0
 			_ensure_esperanza_pickup_available()
 
-	# En Fácil/Normal: si la batalla contra el Maestro Desinterés tarda 1 minuto (60s) o más, aparece la Niebla del Desinterés
 	if not is_hard_mode and esperanza_timer <= 0.0 and boss != null and is_instance_valid(boss) and not boss_defeated and boss.boss_type == BossClass.BossType.DESINTERES:
 		_boss_battle_timer += delta
 		if _boss_battle_timer >= 60.0 and not _fog_triggered_by_timeout:
@@ -372,7 +442,7 @@ func _physics_process(delta: float) -> void:
 			fog_overlay.set_fog(true)
 			if boss.has_method("set_fog_active"):
 				boss.set_fog_active(true)
-			var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
+			var fx := _get_fx()
 			if fx:
 				fx.shake(4.0, 0.35)
 				fx.floating_text(self, boss.global_position + Vector2(0, -65), "La niebla del desinterés cubre el salón.", Color(1.0, 0.25, 0.35), 14)
@@ -389,49 +459,43 @@ func _on_enemy_defeated(enemy: Node2D) -> void:
 		enemy_defeated.emit(enemy)
 	quota_updated.emit(defeated_in_level, quota_to_boss)
 
+	var event_pos := enemy.global_position if is_instance_valid(enemy) else (player.global_position + Vector2(32.0, 0.0) if player and is_instance_valid(player) else map_size * 0.5)
 	if _redeemed_count % 4 == 0:
-		var drop_pos := enemy.global_position if is_instance_valid(enemy) else (player.global_position + Vector2(32.0, 0.0) if player and is_instance_valid(player) else map_size * 0.5)
-		_spawn_virtue_pickup(drop_pos)
+		_spawn_virtue_pickup(event_pos)
 
-	# Aliviar a alumnos en la zona de influencia del antivalor redimido
 	for s in students:
 		if is_instance_valid(s):
-			s.cheer_up_area(enemy.global_position, 280.0)
+			s.cheer_up_area(event_pos, 280.0)
 
-	# Control de oleadas de 3 en 3 y disipación de niebla en Modo Difícil
+	var fx := _get_fx()
 	if is_hard_mode:
 		_hard_wave_active_count = maxi(0, _hard_wave_active_count - 1)
 		if defeated_in_level < quota_to_boss:
 			if _hard_wave_active_count == 0 and _hard_enemies_spawned < 10:
 				var next_batch := mini(3, 10 - _hard_enemies_spawned)
 				_spawn_hard_wave(next_batch)
-				var fx_w = get_node_or_null("/root/Fx") if is_inside_tree() else null
-				if fx_w and player and is_instance_valid(player):
-					fx_w.floating_text(self, player.global_position + Vector2(0, -48), "Oleada de antivalores (%d/10)" % _hard_enemies_spawned, Color(1.0, 0.55, 0.3), 13)
+				if fx and player and is_instance_valid(player):
+					fx.floating_text(self, player.global_position + Vector2(0, -48), "Oleada de antivalores (%d/10)" % _hard_enemies_spawned, Color(1.0, 0.55, 0.3), 13)
 		elif defeated_in_level >= quota_to_boss:
 			if fog_overlay and is_instance_valid(fog_overlay):
 				fog_overlay.set_fog(false)
-			var fx_f = get_node_or_null("/root/Fx") if is_inside_tree() else null
-			if fx_f and player and is_instance_valid(player):
-				fx_f.floating_text(self, player.global_position + Vector2(0, -55), "La niebla del desinterés desaparece.", Color(0.45, 1.0, 0.7), 15)
+			if fx and player and is_instance_valid(player):
+				fx.floating_text(self, player.global_position + Vector2(0, -55), "La niebla del desinterés desaparece.", Color(0.45, 1.0, 0.7), 15)
 
-	# Si es un salón de clases y se liberó al alumno acorralado
 	if level_data.get("is_classroom", false) and defeated_in_level >= quota_to_boss:
-		var gs_cls = get_node_or_null("/root/GameSettings") if is_inside_tree() else null
-		var is_fem_cls := gs_cls != null and int(gs_cls.get("selected_character")) == 1
+		var gs := _get_game_settings()
+		var is_fem_cls := gs != null and int(gs.get("selected_character")) == 1
 		var thank_msg := "Gracias por defenderme, compañera." if is_fem_cls else "Gracias por defenderme, compañero."
 		for s in students:
 			if is_instance_valid(s):
 				s.cheer_up()
-				var fx_s = get_node_or_null("/root/Fx") if is_inside_tree() else null
-				if fx_s:
-					fx_s.floating_text(self, s.global_position + Vector2(0, -55), thank_msg, Color(1.0, 0.95, 0.4), 14)
+				if fx:
+					fx.floating_text(self, s.global_position + Vector2(0, -55), thank_msg, Color(1.0, 0.95, 0.4), 14)
 
-	# Si se cumple la cuota requerida y aún no hay jefe, invocar al Jefe de Escenario
 	if defeated_in_level >= quota_to_boss and boss == null and not boss_defeated:
 		_spawn_boss()
 
-## Genera un ítem pacífico de virtud (Corazón de Esperanza o Escudo de Respeto)
+# --- Pickups y Eventos ---
 func _spawn_virtue_pickup(pos: Vector2, kind: String = "") -> Area2D:
 	var pickup_kind := kind.strip_edges().to_lower()
 	if pickup_kind.is_empty():
@@ -479,11 +543,9 @@ func _spawn_virtue_pickup(pos: Vector2, kind: String = "") -> Area2D:
 		visual_root.add_child(halo)
 	elif pickup_kind == "heart":
 		var heart_spr := Sprite2D.new()
-		var htex: Texture2D = load("res://assets/sprites/corazon_lleno.png")
-		if htex:
-			heart_spr.texture = htex
-			heart_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			heart_spr.scale = Vector2(0.75, 0.75)
+		heart_spr.texture = HEART_TEX
+		heart_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		heart_spr.scale = Vector2(0.75, 0.75)
 		visual_root.add_child(heart_spr)
 		var halo_pts := PackedVector2Array()
 		for i in range(16):
@@ -523,14 +585,14 @@ func _spawn_virtue_pickup(pos: Vector2, kind: String = "") -> Area2D:
 	bob_tw.tween_property(visual_root, "position:y", 0.0, 0.65).set_trans(Tween.TRANS_SINE)
 
 	pickup.body_entered.connect(func(body: Node2D):
-		if not is_instance_valid(pickup) or pickup.get_meta("collected", false):
+		if not is_instance_valid(self) or not is_instance_valid(pickup) or pickup.get_meta("collected", false):
 			return
 		if body is Player and body.can_control and body.health > 0:
-			var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
+			var fx := _get_fx()
 			if pickup_kind == "esperanza":
 				if body.has_method("pickup_item") and body.pickup_item("esperanza"):
 					pickup.set_meta("collected", true)
-					if fx:
+					if fx and is_instance_valid(parent_node):
 						fx.burst(parent_node, pickup.global_position, Color(1.0, 0.90, 0.30), 14, 140.0)
 					pickup.queue_free()
 				return
@@ -539,7 +601,7 @@ func _spawn_virtue_pickup(pos: Vector2, kind: String = "") -> Area2D:
 				if body.health < body.max_health:
 					body.health = mini(body.max_health, body.health + 1)
 					body.health_changed.emit(body.health, body.max_health)
-					if fx:
+					if fx and is_instance_valid(parent_node):
 						fx.burst(parent_node, pickup.global_position, Color(1.0, 0.45, 0.65), 10, 110.0)
 						fx.floating_text(parent_node, pickup.global_position + Vector2(0, -18), "+1 Esperanza", Color(1.0, 0.55, 0.72), 14)
 				elif body.has_method("pickup_item") and str(body.get("held_item")).is_empty():
@@ -549,7 +611,7 @@ func _spawn_virtue_pickup(pos: Vector2, kind: String = "") -> Area2D:
 					body.pickup_item("shield")
 				else:
 					body.grant_spawn_protection(2.5)
-					if fx:
+					if fx and is_instance_valid(parent_node):
 						fx.burst(parent_node, pickup.global_position, Color(0.45, 0.95, 1.0), 10, 110.0)
 						fx.floating_text(parent_node, pickup.global_position + Vector2(0, -18), "Escudo de Respeto", Color(0.45, 0.95, 1.0), 14)
 			pickup.queue_free()
@@ -610,8 +672,8 @@ func set_boss_desperation_fog(active: bool) -> void:
 		if background:
 			background.modulate = Color.WHITE
 
+# --- Jefe y Celebracion ---
 func _spawn_boss() -> void:
-	# Detener reaparición de enemigos normales para enfocar el combate en el jefe
 	if enemies_container:
 		for e in enemies_container.get_children():
 			if e is Enemy:
@@ -639,13 +701,13 @@ func _spawn_boss() -> void:
 		_titanor_esperanza_drop_timer = 26.0 if is_hard_mode else 18.0
 		_ensure_esperanza_pickup_available()
 
-	var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
 	var boss_info: Dictionary = BossClass.BOSS_DATA.get(boss.boss_type, {})
 	var boss_name_str := str(boss_info.get("name", "JEFE")).to_upper()
 	var boss_title := "%s ha aparecido" % boss_name_str
 	if int(level_data.get("boss_type", 0)) == BossClass.BossType.DESINTERES:
 		boss_title = "Maestro Desinterés confrontado"
 	last_boss_banner_text = boss_title
+	var fx := _get_fx()
 	if fx:
 		fx.shake(5.0, 0.45)
 		fx.floating_text(self, boss.global_position + Vector2(0, -50), boss_title, Color(1.0, 0.35, 0.45), 16)
@@ -688,8 +750,8 @@ func _summon_titanor_campaign_allies() -> void:
 			fog_overlay.light_sources.append(ally)
 		summoned_any = true
 	if summoned_any:
-		var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
-		if fx and is_inside_tree():
+		var fx := _get_fx()
+		if fx:
 			fx.floating_text(self, anchor + Vector2(0, -68), "Tus compañeros del CEMSaD 22 acuden a ayudarte.", Color(0.45, 0.95, 1.0), 14)
 
 func _on_boss_redeemed(b: CharacterBody2D) -> void:
@@ -700,12 +762,10 @@ func _on_boss_redeemed(b: CharacterBody2D) -> void:
 
 	var is_final_titanor := (int(b.get("boss_type")) == 5) if (b != null and is_instance_valid(b)) else (int(level_data.get("boss_type", -1)) == 5)
 
-	# Transicionar a TODOS los estudiantes del escenario al estado alegre
 	for s in students:
 		if is_instance_valid(s):
 			s.cheer_up()
 
-	# Detener a todos los enemigos restantes
 	stop_enemies()
 
 	if is_final_titanor:
@@ -715,20 +775,19 @@ func _on_boss_redeemed(b: CharacterBody2D) -> void:
 			goal.set_goal_text("Celebrando (7s)")
 		_start_final_boss_celebration(b)
 	else:
-		# Desbloquear meta de salida
 		if goal and is_instance_valid(goal):
 			goal.unlock()
 
 	boss_redeemed.emit(b)
 
-	var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
+	var banner_text := "Antivalor mayor redimido"
+	if int(level_data.get("boss_type", -1)) == 6:
+		banner_text = "Maestro Desinterés redimido"
+	elif is_final_titanor:
+		banner_text = "Titanor en calma · Escuela en paz"
+	var banner_pos := b.global_position if (b != null and is_instance_valid(b)) else (player.global_position if (player != null and is_instance_valid(player)) else map_size * 0.5)
+	var fx := _get_fx()
 	if fx:
-		var banner_text := "Antivalor mayor redimido"
-		if int(level_data.get("boss_type", -1)) == 6:
-			banner_text = "Maestro Desinterés redimido"
-		elif is_final_titanor:
-			banner_text = "Titanor en calma · Escuela en paz"
-		var banner_pos := b.global_position if (b != null and is_instance_valid(b)) else (player.global_position if (player != null and is_instance_valid(player)) else map_size * 0.5)
 		fx.floating_text(self, banner_pos + Vector2(0, -60), banner_text, Color(1.0, 0.95, 0.40), 16)
 		fx.shake(4.0, 0.3)
 
@@ -763,7 +822,6 @@ func _start_final_boss_celebration(boss_node: Node2D) -> void:
 					rescue_positions.append(Vector2.ZERO)
 			raw_nodes.clear()
 
-	# Ocultar estudiantes previos del escenario/aliados para que solo brillen los 7 campeones únicos sin duplicados
 	for s in students:
 		if not is_instance_valid(s):
 			continue
@@ -776,7 +834,6 @@ func _start_final_boss_celebration(boss_node: Node2D) -> void:
 
 	var center := boss_node.position if (boss_node != null and is_instance_valid(boss_node)) else (player.position if (player != null and is_instance_valid(player)) else map_size * 0.5)
 	var parent_target: Node2D = entities if entities else self
-	var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
 
 	for i in range(rescue_infos.size()):
 		var info: Dictionary = rescue_infos[i]
@@ -825,6 +882,7 @@ func _start_final_boss_celebration(boss_node: Node2D) -> void:
 		parent_target.add_child(node)
 		celebration_students.append(node)
 
+		var fx := _get_fx()
 		if fx:
 			fx.burst(self, pos + Vector2(0, -20), info.get("color", Color(0.45, 0.95, 0.55)), 10, 100.0)
 
@@ -860,16 +918,17 @@ func _update_final_boss_celebration(delta: float) -> void:
 			var offset := float(actor.get_meta("phase_offset", 0.0))
 			spr.position.y = -22.0 - absf(sin(_final_celebration_elapsed * 8.0 + offset)) * 5.0
 
-	var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
 	var step := int(_final_celebration_elapsed / 0.85)
 	if step > _final_celebration_step and not celebration_students.is_empty():
 		_final_celebration_step = step
 		var idx := step % celebration_students.size()
 		var actor := celebration_students[idx]
-		if is_instance_valid(actor) and fx:
+		if is_instance_valid(actor):
 			var col: Color = actor.get_meta("celebration_color", Color(0.95, 0.98, 0.55))
-			fx.floating_text(self, actor.global_position + Vector2(0, -86), FINAL_VICTORY_STUDENT_PHRASE, col, 11)
-			fx.burst(self, actor.global_position + Vector2(0, -24), col, 8, 90.0)
+			var fx := _get_fx()
+			if fx:
+				fx.floating_text(self, actor.global_position + Vector2(0, -86), FINAL_VICTORY_STUDENT_PHRASE, col, 11)
+				fx.burst(self, actor.global_position + Vector2(0, -24), col, 8, 90.0)
 
 	var secs_left := maxi(1, ceili(_final_boss_celebration_timer))
 	if secs_left != _last_celebration_sec and goal and is_instance_valid(goal):
@@ -889,9 +948,9 @@ func _finish_final_boss_celebration() -> void:
 		goal.set_goal_text(str(level_data.get("goal_label", "META")))
 		goal.unlock()
 
-	var fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
+	var prompt_pos := player.position + Vector2(0, -56) if (player != null and is_instance_valid(player)) else map_size * 0.5
+	var fx := _get_fx()
 	if fx:
-		var prompt_pos := player.position + Vector2(0, -56) if (player != null and is_instance_valid(player)) else map_size * 0.5
 		fx.floating_text(self, prompt_pos, "Ve a la meta para la Ceremonia Final", Color(1.0, 0.95, 0.42), 14)
 
 func _on_goal_reached() -> void:
@@ -900,7 +959,6 @@ func _on_goal_reached() -> void:
 	stop_enemies()
 	level_completed.emit()
 
-## Detiene y retira a todos los enemigos restantes del escenario tras limpiarlo o finalizar
 func stop_enemies() -> void:
 	if enemies_container:
 		for enemy in enemies_container.get_children():
@@ -909,7 +967,7 @@ func stop_enemies() -> void:
 				enemy.stop()
 				enemy.queue_free()
 
-## Construye cuatro muros de colisión perimetrales para delimitar el mapa
+# --- Geometria y Colisiones ---
 func _build_boundary_walls(size: Vector2) -> void:
 	if world_boundaries == null:
 		return
@@ -917,14 +975,9 @@ func _build_boundary_walls(size: Vector2) -> void:
 		child.queue_free()
 
 	var wall_thickness := 50.0
-
-	# Muro Superior
 	_add_wall_box(Vector2(size.x * 0.5, -wall_thickness * 0.5), Vector2(size.x + wall_thickness * 2, wall_thickness))
-	# Muro Inferior
 	_add_wall_box(Vector2(size.x * 0.5, size.y + wall_thickness * 0.5), Vector2(size.x + wall_thickness * 2, wall_thickness))
-	# Muro Izquierdo
 	_add_wall_box(Vector2(-wall_thickness * 0.5, size.y * 0.5), Vector2(wall_thickness, size.y + wall_thickness * 2))
-	# Muro Derecho
 	_add_wall_box(Vector2(size.x + wall_thickness * 0.5, size.y * 0.5), Vector2(wall_thickness, size.y + wall_thickness * 2))
 
 func _add_wall_box(center: Vector2, box_size: Vector2) -> void:
@@ -935,7 +988,6 @@ func _add_wall_box(center: Vector2, box_size: Vector2) -> void:
 	col.position = center
 	world_boundaries.add_child(col)
 
-## Instancia las cajas de colisión para los obstáculos declarados en el nivel
 func _build_obstacles(obs_list: Array) -> void:
 	if obstacles == null:
 		return

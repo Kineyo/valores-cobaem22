@@ -1,9 +1,5 @@
 extends Control
 
-## Controlador del Menú de Inicio.
-## Permite seleccionar modo, dificultad (Fácil, Normal, Difícil) y personaje en PC, táctil, Web y mando.
-## Soporta teclado, ratón, pantallas táctiles y gamepad (D-Pad + stick analógico izquierdo con antirrebote).
-
 const GAME_SCENE := "res://scenes/main.tscn"
 const LOADING_SCENE := "res://scenes/loading_screen.tscn"
 const MaterialsGalleryClass := preload("res://scripts/materials_gallery.gd")
@@ -85,6 +81,7 @@ var _stage_label: Label = null
 var _btn_stage_next: Button = null
 var _btn_mute: Button = null
 var _btn_vol_down: Button = null
+var _vol_label: Label = null
 var _btn_vol_up: Button = null
 var _record_label: Label = null
 var _btn_materials_menu: Button = null
@@ -199,7 +196,6 @@ func _ready() -> void:
 		get_tree().paused = false
 	_ensure_nodes()
 
-	# Configuración de botones de modo (Arcade vs Historia)
 	_mode_buttons = [btn_mode_arcade, btn_mode_story]
 	for i in _mode_buttons.size():
 		var b := _mode_buttons[i]
@@ -207,15 +203,15 @@ func _ready() -> void:
 			b.pressed.connect(_select_mode.bind(i))
 			UiJuice.attach_button(b)
 
-	# Configuración de botones de personaje (Masculino vs Femenino)
 	_char_buttons = [btn_char_pantalon, btn_char_falda]
 	for i in _char_buttons.size():
 		var b := _char_buttons[i]
-		if b and not b.pressed.is_connected(_select_character):
-			b.pressed.connect(_select_character.bind(i))
-			UiJuice.attach_button(b)
+		if b:
+			b.focus_mode = Control.FOCUS_ALL
+			if not b.pressed.is_connected(_select_character):
+				b.pressed.connect(_select_character.bind(i))
+				UiJuice.attach_button(b)
 
-	# Cargar portada frontal con fondo blanco con método resiliente
 	if char_icon_pantalon:
 		var tex_p = _load_texture_resilient("res://assets/characters/Masculino/portada.png")
 		if tex_p:
@@ -225,7 +221,6 @@ func _ready() -> void:
 		if tex_f:
 			char_icon_falda.texture = tex_f
 
-	# Configuración de botones de dificultad
 	_diff_buttons = [btn_easy, btn_normal, btn_hard]
 	for i in _diff_buttons.size():
 		var b := _diff_buttons[i]
@@ -253,7 +248,6 @@ func _ready() -> void:
 	if char_select_view:
 		char_select_view.visible = false
 
-	# En navegadores web o iOS se oculta el botón salir conforme a políticas de plataforma
 	btn_quit.visible = not (OS.has_feature("web") or OS.has_feature("ios"))
 
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
@@ -354,7 +348,6 @@ func _ensure_background_tiles() -> void:
 	var tex_size: Vector2 = bg_a.texture.get_size()
 	var base_w: float = maxf(1.0, tex_size.x)
 	var base_h: float = maxf(1.0, tex_size.y)
-	# Escala uniforme vertical para que pantallas 4:3 o altas no muestren franjas negras inferiores
 	var tile_scale: float = maxf(1.0, vp_size.y / base_h)
 	_bg_tile_width = base_w * tile_scale
 
@@ -386,20 +379,24 @@ func _update_safe_layout() -> void:
 	_last_vp_size = vp_size
 
 	var insets: Rect2 = MobileControls.get_safe_insets_for_viewport(vp, 8.0) if vp else Rect2(8.0, 8.0, 8.0, 8.0)
+	var top_reserve: float = 52.0 if vp_size.x < 720.0 else 16.0
 	if panel:
 		var avail_w: float = maxf(240.0, vp_size.x - insets.position.x - insets.size.x)
-		var avail_h: float = maxf(200.0, vp_size.y - insets.position.y - insets.size.y)
-		var base_w: float = maxf(560.0, panel.size.x)
-		var base_h: float = maxf(416.0, panel.size.y)
-		var safe_scale: float = clampf(minf(avail_w / base_w, avail_h / base_h), 0.55, 1.0)
+		var avail_h: float = maxf(200.0, vp_size.y - insets.position.y - insets.size.y - top_reserve)
+		var min_sz: Vector2 = panel.get_combined_minimum_size()
+		var base_w: float = maxf(560.0, maxf(panel.size.x, min_sz.x))
+		var base_h: float = maxf(416.0, maxf(panel.size.y, min_sz.y))
+		var safe_scale: float = clampf(minf(avail_w / base_w, avail_h / base_h), 0.42, 1.0)
 		panel.pivot_offset = panel.size * 0.5
 		panel.scale = Vector2(safe_scale, safe_scale)
 		var shift_x: float = (insets.position.x - insets.size.x) * 0.5
-		var shift_y: float = (insets.position.y - insets.size.y) * 0.5
-		panel.offset_left = -280.0 + shift_x
-		panel.offset_right = 280.0 + shift_x
-		panel.offset_top = -208.0 + shift_y
-		panel.offset_bottom = 208.0 + shift_y
+		var shift_y: float = (insets.position.y + top_reserve * 0.5 - insets.size.y) * 0.5
+		var half_w: float = base_w * 0.5
+		var half_h: float = base_h * 0.5
+		panel.offset_left = -half_w + shift_x
+		panel.offset_right = half_w + shift_x
+		panel.offset_top = -half_h + shift_y
+		panel.offset_bottom = half_h + shift_y
 
 	if _ambient_particles:
 		_ambient_particles.position = Vector2(vp_size.x * 0.5, vp_size.y - 10.0)
@@ -410,7 +407,7 @@ func _update_safe_layout() -> void:
 		_btn_materials_menu.position = Vector2(vp_size.x - insets.size.x - btn_sz.x - 8.0, insets.position.y + 8.0)
 		_btn_materials_menu.size = btn_sz
 	if _btn_credits and is_instance_valid(_btn_credits):
-		var c_sz := Vector2(88, 40)
+		var c_sz := Vector2(88, 38)
 		_btn_credits.position = Vector2(vp_size.x - insets.size.x - 40.0 - c_sz.x - 14.0, insets.position.y + 8.0)
 		_btn_credits.size = c_sz
 
@@ -421,7 +418,6 @@ func _process(delta: float) -> void:
 			_on_viewport_resized()
 	_time += delta
 
-	# Desplazamiento panorámico suave del fondo con cobertura multi-aspecto
 	if bg_scroller:
 		_bg_scroll = fposmod(_bg_scroll + 12.0 * delta, maxf(1.0, _bg_tile_width))
 		bg_scroller.position.x = -roundf(_bg_scroll)
@@ -469,6 +465,13 @@ func _update_input_mode(event: InputEvent) -> void:
 		if key_ev.pressed:
 			_set_input_mode(false, false)
 
+func _get_top_row_controls() -> Array[Control]:
+	var out: Array[Control] = []
+	for b in [_btn_credits, _btn_materials_menu]:
+		if b and is_instance_valid(b) and not b.disabled and b.visible:
+			out.append(b)
+	return out
+
 func _get_focus_row_controls() -> Array[Control]:
 	var out: Array[Control] = []
 	for b in [_btn_stage_prev, _btn_stage_next, _btn_mute, _btn_vol_down, _btn_vol_up]:
@@ -483,14 +486,30 @@ func _is_utility_or_quit_focused() -> bool:
 	var foc := vp.gui_get_focus_owner()
 	if foc == null:
 		return false
-	return foc == btn_quit or foc in [_btn_stage_prev, _btn_stage_next, _btn_mute, _btn_vol_down, _btn_vol_up]
+	return foc == btn_quit or foc in [_btn_stage_prev, _btn_stage_next, _btn_mute, _btn_vol_down, _btn_vol_up, _btn_credits, _btn_materials_menu]
 
 func _navigate_horizontal(step: int, is_in_char_view: bool) -> void:
 	if is_in_char_view:
-		_select_character(0 if step < 0 else 1)
+		var vp_c := get_viewport() if is_inside_tree() else null
+		var foc_c := vp_c.gui_get_focus_owner() if vp_c else null
+		if foc_c == btn_confirm_char and btn_back_to_menu and btn_back_to_menu.is_inside_tree():
+			btn_back_to_menu.grab_focus()
+		elif foc_c == btn_back_to_menu and btn_confirm_char and btn_confirm_char.is_inside_tree():
+			btn_confirm_char.grab_focus()
+		else:
+			var next_c := 0 if step < 0 else 1
+			_select_character(next_c)
+			if next_c < _char_buttons.size() and _char_buttons[next_c] and _char_buttons[next_c].is_inside_tree():
+				_char_buttons[next_c].grab_focus()
 	elif _is_utility_or_quit_focused():
 		var vp := get_viewport()
 		var foc := vp.gui_get_focus_owner() if vp else null
+		var top_row := _get_top_row_controls()
+		if foc in top_row:
+			var tidx := top_row.find(foc)
+			if tidx >= 0 and not top_row.is_empty():
+				top_row[posmod(tidx + step, top_row.size())].grab_focus()
+			return
 		var util_row := _get_focus_row_controls()
 		var idx := util_row.find(foc)
 		if idx >= 0 and not util_row.is_empty():
@@ -501,16 +520,48 @@ func _navigate_horizontal(step: int, is_in_char_view: bool) -> void:
 
 func _navigate_vertical(step: int, is_in_char_view: bool) -> void:
 	if is_in_char_view:
-		if step < 0 and btn_confirm_char and btn_confirm_char.is_inside_tree():
-			btn_confirm_char.grab_focus()
-		elif step > 0 and btn_back_to_menu and btn_back_to_menu.is_inside_tree():
-			btn_back_to_menu.grab_focus()
+		var vp_c := get_viewport() if is_inside_tree() else null
+		var foc_c := vp_c.gui_get_focus_owner() if vp_c else null
+		var cur_c: int = _game_settings.selected_character if _game_settings else 0
+		var active_char_btn: Button = _char_buttons[clampi(cur_c, 0, maxi(0, _char_buttons.size() - 1))] if not _char_buttons.is_empty() else null
+		if step < 0:
+			if foc_c == btn_back_to_menu and btn_confirm_char and btn_confirm_char.is_inside_tree():
+				btn_confirm_char.grab_focus()
+			elif foc_c == btn_confirm_char:
+				if _btn_shot_style and is_instance_valid(_btn_shot_style) and _btn_shot_style.is_inside_tree():
+					_btn_shot_style.grab_focus()
+				elif active_char_btn and active_char_btn.is_inside_tree():
+					active_char_btn.grab_focus()
+			elif foc_c == _btn_shot_style and active_char_btn and active_char_btn.is_inside_tree():
+				active_char_btn.grab_focus()
+			elif btn_confirm_char and btn_confirm_char.is_inside_tree():
+				btn_confirm_char.grab_focus()
+		elif step > 0:
+			if foc_c in _char_buttons:
+				if _btn_shot_style and is_instance_valid(_btn_shot_style) and _btn_shot_style.is_inside_tree():
+					_btn_shot_style.grab_focus()
+				elif btn_confirm_char and btn_confirm_char.is_inside_tree():
+					btn_confirm_char.grab_focus()
+			elif foc_c == _btn_shot_style and btn_confirm_char and btn_confirm_char.is_inside_tree():
+				btn_confirm_char.grab_focus()
+			elif foc_c == btn_confirm_char and btn_back_to_menu and btn_back_to_menu.is_inside_tree():
+				btn_back_to_menu.grab_focus()
+			elif btn_back_to_menu and btn_back_to_menu.is_inside_tree():
+				btn_back_to_menu.grab_focus()
 	else:
 		var vp := get_viewport() if is_inside_tree() else null
 		var foc := vp.gui_get_focus_owner() if vp else null
+		var top_row := _get_top_row_controls()
 		var util_row := _get_focus_row_controls()
 		if step > 0:
-			if foc in util_row and btn_play and btn_play.is_inside_tree():
+			if foc in top_row:
+				if not util_row.is_empty():
+					util_row[0].grab_focus()
+					return
+				elif btn_play and btn_play.is_inside_tree():
+					btn_play.grab_focus()
+					return
+			elif foc in util_row and btn_play and btn_play.is_inside_tree():
 				btn_play.grab_focus()
 				return
 			elif foc == btn_play and btn_quit and btn_quit.visible and btn_quit.is_inside_tree():
@@ -522,6 +573,9 @@ func _navigate_vertical(step: int, is_in_char_view: bool) -> void:
 				return
 			elif foc == btn_play and not util_row.is_empty():
 				util_row[0].grab_focus()
+				return
+			elif foc in util_row and not top_row.is_empty():
+				top_row[0].grab_focus()
 				return
 		var current_m: int = _game_settings.game_mode if _game_settings else 0
 		_select_mode(1 if current_m == 0 else 0)
@@ -604,7 +658,6 @@ func _input(event: InputEvent) -> void:
 	if _scene_transition and _scene_transition.is_busy:
 		return
 	_update_input_mode(event)
-	# Intercepta flechas, D-Pad y stick izquierdo antes de que FocusManager entre BtnPlay/BtnQuit los capture
 	if _handle_directional_event(event, true):
 		var vp: Viewport = get_viewport()
 		if vp:
@@ -624,7 +677,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if _handle_directional_event(event, false):
 		handled = true
-	# 1. Teclado (no direccional / alias WASD y atajos)
 	elif event is InputEventKey:
 		var key_ev := event as InputEventKey
 		if key_ev.pressed and not key_ev.echo:
@@ -640,7 +692,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_F:
 						_toggle_shot_style()
 					KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-						_start_game()
+						var foc_char := get_viewport().gui_get_focus_owner() if get_viewport() else null
+						if foc_char == _btn_shot_style:
+							_toggle_shot_style()
+						elif foc_char == btn_back_to_menu:
+							_close_character_select()
+						else:
+							_start_game()
 					KEY_ESCAPE:
 						_close_character_select()
 					_:
@@ -693,7 +751,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_:
 						handled = false
 
-	# 2. Gamepad / Mando (botones de acción)
 	elif event is InputEventJoypadButton:
 		var jb := event as InputEventJoypadButton
 		if jb.pressed and not jb.is_echo():
@@ -705,7 +762,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					JOY_BUTTON_Y:
 						_toggle_shot_style()
 					JOY_BUTTON_A, JOY_BUTTON_START:
-						_start_game()
+						var foc_char_j := get_viewport().gui_get_focus_owner() if get_viewport() else null
+						if jb.button_index == JOY_BUTTON_A and foc_char_j == _btn_shot_style:
+							_toggle_shot_style()
+						elif jb.button_index == JOY_BUTTON_A and foc_char_j == btn_back_to_menu:
+							_close_character_select()
+						else:
+							_start_game()
 					JOY_BUTTON_B, JOY_BUTTON_BACK:
 						_close_character_select()
 					_:
@@ -716,8 +779,6 @@ func _unhandled_input(event: InputEvent) -> void:
 						_select_mode(1 if current_m == 0 else 0)
 					JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
 						_select_character(1 if current_c == 0 else 0)
-					JOY_BUTTON_Y:
-						_toggle_shot_style()
 					JOY_BUTTON_A, JOY_BUTTON_START:
 						var foc_joy := get_viewport().gui_get_focus_owner() if get_viewport() else null
 						if jb.button_index == JOY_BUTTON_A and foc_joy is Button and foc_joy != btn_play and foc_joy.is_inside_tree():
@@ -815,7 +876,8 @@ func _ensure_shot_style_button() -> void:
 		return
 	_btn_shot_style = Button.new()
 	_btn_shot_style.name = "BtnShotStyle"
-	_btn_shot_style.custom_minimum_size = Vector2(320, 28)
+	_btn_shot_style.focus_mode = Control.FOCUS_ALL
+	_btn_shot_style.custom_minimum_size = Vector2(290, 32)
 	_btn_shot_style.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_btn_shot_style.add_theme_font_size_override("font_size", 11)
 	_btn_shot_style.pressed.connect(_toggle_shot_style)
@@ -928,6 +990,7 @@ func _build_extra_controls() -> void:
 	if _btn_materials_menu == null and get_node_or_null("BtnMaterialsMenu") == null:
 		_btn_materials_menu = Button.new()
 		_btn_materials_menu.name = "BtnMaterialsMenu"
+		_btn_materials_menu.focus_mode = Control.FOCUS_ALL
 		_btn_materials_menu.text = "⋮"
 		_btn_materials_menu.tooltip_text = "Biblioteca de Materiales del Juego (Personajes, Música, Escenarios y Más)"
 		_btn_materials_menu.custom_minimum_size = Vector2(40, 40)
@@ -949,9 +1012,10 @@ func _build_extra_controls() -> void:
 	if _btn_credits == null and get_node_or_null("BtnCredits") == null:
 		_btn_credits = Button.new()
 		_btn_credits.name = "BtnCredits"
+		_btn_credits.focus_mode = Control.FOCUS_ALL
 		_btn_credits.text = "Créditos"
 		_btn_credits.tooltip_text = "Ver Créditos Oficiales (Video 3:4 basado en README.md)"
-		_btn_credits.custom_minimum_size = Vector2(88, 40)
+		_btn_credits.custom_minimum_size = Vector2(88, 38)
 		_btn_credits.z_index = 40
 		_btn_credits.add_theme_font_size_override("font_size", 12)
 		var csb := StyleBoxFlat.new()
@@ -981,7 +1045,7 @@ func _build_extra_controls() -> void:
 
 	_btn_stage_prev = Button.new()
 	_btn_stage_prev.text = "<"
-	_btn_stage_prev.custom_minimum_size = Vector2(34, 34)
+	_btn_stage_prev.custom_minimum_size = Vector2(36, 36)
 	_btn_stage_prev.add_theme_font_size_override("font_size", 11)
 	_btn_stage_prev.pressed.connect(_cycle_start_stage.bind(-1))
 	utility_row.add_child(_btn_stage_prev)
@@ -996,7 +1060,7 @@ func _build_extra_controls() -> void:
 
 	_btn_stage_next = Button.new()
 	_btn_stage_next.text = ">"
-	_btn_stage_next.custom_minimum_size = Vector2(34, 34)
+	_btn_stage_next.custom_minimum_size = Vector2(36, 36)
 	_btn_stage_next.add_theme_font_size_override("font_size", 11)
 	_btn_stage_next.pressed.connect(_cycle_start_stage.bind(1))
 	utility_row.add_child(_btn_stage_next)
@@ -1004,7 +1068,7 @@ func _build_extra_controls() -> void:
 
 	_btn_mute = Button.new()
 	_btn_mute.name = "BtnAudioMute"
-	_btn_mute.custom_minimum_size = Vector2(112, 34)
+	_btn_mute.custom_minimum_size = Vector2(114, 36)
 	_btn_mute.add_theme_font_size_override("font_size", 11)
 	_btn_mute.pressed.connect(_toggle_mute_audio)
 	utility_row.add_child(_btn_mute)
@@ -1012,15 +1076,23 @@ func _build_extra_controls() -> void:
 
 	_btn_vol_down = Button.new()
 	_btn_vol_down.text = "-"
-	_btn_vol_down.custom_minimum_size = Vector2(34, 34)
+	_btn_vol_down.custom_minimum_size = Vector2(36, 36)
 	_btn_vol_down.add_theme_font_size_override("font_size", 11)
 	_btn_vol_down.pressed.connect(_step_music_volume.bind(-4.0))
 	utility_row.add_child(_btn_vol_down)
 	UiJuice.attach_button(_btn_vol_down)
 
+	_vol_label = Label.new()
+	_vol_label.name = "VolumeLevelLabel"
+	_vol_label.custom_minimum_size = Vector2(34, 36)
+	_vol_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vol_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_vol_label.add_theme_font_size_override("font_size", 11)
+	utility_row.add_child(_vol_label)
+
 	_btn_vol_up = Button.new()
 	_btn_vol_up.text = "+"
-	_btn_vol_up.custom_minimum_size = Vector2(34, 34)
+	_btn_vol_up.custom_minimum_size = Vector2(36, 36)
 	_btn_vol_up.add_theme_font_size_override("font_size", 11)
 	_btn_vol_up.pressed.connect(_step_music_volume.bind(4.0))
 	utility_row.add_child(_btn_vol_up)
@@ -1088,9 +1160,13 @@ func _refresh_stage_and_audio_ui() -> void:
 	var is_muted := bool(_game_settings.get("muted")) if _game_settings else false
 	if _btn_mute:
 		if _last_input_was_touch or MobileControls.is_touch_device():
-			_btn_mute.text = "Audio: OFF" if is_muted else "Audio: ON"
+			_btn_mute.text = "Audio: OFF" if is_muted else "Audio: Activo"
 		else:
-			_btn_mute.text = "Audio: OFF (V)" if is_muted else "Audio: ON (V)"
+			_btn_mute.text = "Audio: OFF (V)" if is_muted else "Audio: Activo (V)"
+	if _vol_label:
+		var vol_db := float(_game_settings.get("music_volume_db")) if _game_settings else -8.0
+		var vol_pct := clampi(roundi((vol_db + 60.0) / 60.0 * 100.0), 0, 100)
+		_vol_label.text = "0%" if is_muted else ("%d%%" % vol_pct)
 
 	if _record_label:
 		var d: int = _game_settings.difficulty if _game_settings else 1
@@ -1099,7 +1175,7 @@ func _refresh_stage_and_audio_ui() -> void:
 			_record_label.text = "Récord: Completa la campaña para registrar marca"
 		else:
 			var t_sec := float(rec.get("best_time", 0.0))
-			var mins := int(t_sec) / 60
+			var mins := floori(t_sec / 60.0)
 			var secs := int(t_sec) % 60
 			_record_label.text = "Récord (%s): %02d:%02d · Redimidos: %d" % [
 				["Fácil", "Normal", "Difícil"][clampi(d, 0, 2)],

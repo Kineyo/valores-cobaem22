@@ -3,14 +3,10 @@ class_name UndertaleClimax
 
 const BossRendererClass := preload("res://scripts/boss_renderer.gd")
 
-## Escena Clímax estilo Undertale cuando Titanor alcanza 1 HP.
-## Todo se detiene y Titanor se resquebraja mientras héroe y aliados se transforman en 8 corazones de valores.
-## Reproduce música original inspirada en Finale antes de dar paso a la Ceremonia Final.
-
 signal climax_finished
 
 const BOSS_DIALOG := "Esta vez lograron detenerme, pero siempre habrá un momento donde falte diálogo, alguien ignore al grupo o el miedo calle al salón. Y ahí intentaré volver con más fuerza."
-const STUDENTS_DIALOG := "Cuando eso pase, nosotros estaremos aquí para detenerte de nuevo, no permitiremos que el maltrato regrese a nuestra institución."
+const STUDENTS_DIALOG := "Cuando eso pase, aquí vamos a estar como compañeros para detenerte de nuevo y frenarlo a tiempo; nadie en el plantel tiene por qué aguantar eso solo."
 
 const VALUE_HEARTS := [
 	{ "who": "Tú (Héroe)", "value": "Valentía", "color": Color(1.0, 0.17, 0.29) },
@@ -67,12 +63,12 @@ func _play_climax_music() -> void:
 func _is_female_hero() -> bool:
 	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
 	if gs and "selected_character" in gs:
-		return int(gs.selected_character) == 1
+		return int(gs.get("selected_character")) == 1
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree and (ml as SceneTree).root:
 		var root_gs := (ml as SceneTree).root.get_node_or_null("GameSettings")
 		if root_gs and "selected_character" in root_gs:
-			return int(root_gs.selected_character) == 1
+			return int(root_gs.get("selected_character")) == 1
 	return false
 
 func get_hearts_data() -> Array:
@@ -164,6 +160,8 @@ func _update_layout() -> void:
 			_hint_lbl.text = "* Botón A / Start para continuar"
 		else:
 			_hint_lbl.text = "* Espacio / Enter / Clic para continuar"
+	if _arena_draw:
+		_arena_draw.queue_redraw()
 
 func _enter_phase(p: Phase) -> void:
 	current_phase = p
@@ -194,13 +192,17 @@ func _enter_phase(p: Phase) -> void:
 	if _text_lbl:
 		_text_lbl.text = _full_text
 		_text_lbl.visible_characters = int(_char_reveal)
+	if _arena_draw:
+		_arena_draw.queue_redraw()
 
 func _process(delta: float) -> void:
 	_time += delta
 	_phase_time += delta
 
+	var should_redraw := false
 	match current_phase:
 		Phase.TRANSFORM:
+			should_redraw = true
 			if _phase_time >= 2.0:
 				_enter_phase(Phase.DIALOG_BOSS)
 		Phase.DIALOG_BOSS, Phase.DIALOG_STUDENTS:
@@ -208,11 +210,13 @@ func _process(delta: float) -> void:
 				_char_reveal = minf(float(_full_text.length()), _char_reveal + 38.0 * delta)
 				if _text_lbl:
 					_text_lbl.visible_characters = int(_char_reveal)
+				should_redraw = true
 		Phase.CONVERGENCE:
+			should_redraw = true
 			if _phase_time >= 2.1:
 				_enter_phase(Phase.DONE)
 
-	if _arena_draw:
+	if should_redraw and _arena_draw:
 		_arena_draw.queue_redraw()
 
 func _advance() -> void:
@@ -229,6 +233,8 @@ func _advance() -> void:
 				_char_reveal = float(_full_text.length())
 				if _text_lbl:
 					_text_lbl.visible_characters = -1
+				if _arena_draw:
+					_arena_draw.queue_redraw()
 			else:
 				_enter_phase(Phase.DIALOG_STUDENTS)
 		Phase.DIALOG_STUDENTS:
@@ -236,6 +242,8 @@ func _advance() -> void:
 				_char_reveal = float(_full_text.length())
 				if _text_lbl:
 					_text_lbl.visible_characters = -1
+				if _arena_draw:
+					_arena_draw.queue_redraw()
 			else:
 				_enter_phase(Phase.CONVERGENCE)
 		Phase.CONVERGENCE:
@@ -282,14 +290,12 @@ func _on_arena_draw() -> void:
 	var cx := sz.x * 0.5
 	var boss_pos := Vector2(cx, sz.y * 0.25)
 
-	# 1. Estrellas sutiles de resonancia en el fondo negro Undertale
 	for i in range(18):
 		var sx := fposmod(float(i * 137 + 41) + _time * (8.0 + float(i % 4) * 3.0), maxf(1.0, sz.x))
 		var sy := fposmod(float(i * 89 + 23), maxf(1.0, sz.y * 0.66))
 		var sa := 0.20 + 0.25 * sin(_time * 3.0 + float(i))
 		_arena_draw.draw_rect(Rect2(sx, sy, 2, 2), Color(1, 1, 1, sa))
 
-	# 2. Dibujar a Titanor en Blanco y Negro resquebrajándose
 	var boss_alpha := 1.0
 	var boss_jitter := Vector2.ZERO
 	if current_phase == Phase.DIALOG_BOSS:
@@ -300,7 +306,6 @@ func _on_arena_draw() -> void:
 		boss_jitter = Vector2(sin(_time * 60.0) * (2.0 + c_prog * 5.0), 0.0)
 	_draw_monochrome_titanor(boss_pos + boss_jitter, boss_alpha)
 
-	# 3. Dibujar los 8 corazones de colores (Héroe + 7 Aliados) en arco heroico
 	var font := ThemeDB.fallback_font
 	var n_hearts := VALUE_HEARTS.size()
 	var arc_rx := minf(270.0, sz.x * 0.38)
@@ -316,7 +321,6 @@ func _on_arena_draw() -> void:
 		var h_pos := Vector2(cx + cos(t_ang) * arc_rx, arc_center_y - sin(t_ang) * 42.0 + bob + rise)
 		var col: Color = h_info["color"]
 
-		# Rayo convergente hacia Titanor en la fase final
 		if current_phase == Phase.CONVERGENCE:
 			var beam_w := 3.5 + 3.0 * sin(_time * 18.0 + float(i))
 			_arena_draw.draw_line(h_pos, boss_pos + Vector2(0, -18), Color(col.r, col.g, col.b, 0.85), beam_w)
@@ -331,7 +335,6 @@ func _on_arena_draw() -> void:
 			var val_txt := str(h_info["value"])
 			_arena_draw.draw_string(font, h_pos + Vector2(-46, 22), val_txt, HORIZONTAL_ALIGNMENT_CENTER, 92, 10, col.lightened(0.25))
 
-	# Destello blanco final al completarse la convergencia
 	if current_phase == Phase.CONVERGENCE and _phase_time > 1.3:
 		var white_a := clampf((_phase_time - 1.3) / 0.75, 0.0, 0.95)
 		_arena_draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 1, 1, white_a))
@@ -343,9 +346,7 @@ func _draw_monochrome_titanor(pos: Vector2, alpha: float) -> void:
 	var g_col := Color(0.32, 0.32, 0.32, alpha)
 	var b_col := Color(0.05, 0.05, 0.05, alpha)
 
-	# Silueta oficial de Titanor renderizada en escala de grises estilo Undertale
 	BossRendererClass.draw_boss_silhouette(_arena_draw, 5, pos + Vector2(0, 40), _time, g_col, w_col, false, false, 1.0)
-	# Grietas negras/blancas de fractura visible
 	var crack := Color(1, 1, 1, alpha)
 	_arena_draw.draw_line(pos + Vector2(-4, -46), pos + Vector2(6, -24), b_col, 4.0)
 	_arena_draw.draw_line(pos + Vector2(-4, -46), pos + Vector2(6, -24), crack, 2.0)
@@ -356,7 +357,6 @@ func _draw_monochrome_titanor(pos: Vector2, alpha: float) -> void:
 
 func _draw_pixel_heart(center: Vector2, col: Color, sc: float = 1.0) -> void:
 	var px := 2.4 * sc
-	# Mapa pixel-art simétrico de corazón estilo SOUL (9x8)
 	var rows := [
 		"011000110",
 		"111101111",
@@ -375,5 +375,4 @@ func _draw_pixel_heart(center: Vector2, col: Color, sc: float = 1.0) -> void:
 		for c in range(row_str.length()):
 			if row_str[c] == "1":
 				_arena_draw.draw_rect(Rect2(ox + float(c) * px, oy + float(r) * px, px + 0.4, px + 0.4), col)
-	# Brillo especular blanco superior izquierdo
 	_arena_draw.draw_rect(Rect2(ox + 1.5 * px, oy + 1.2 * px, px * 1.1, px * 1.1), Color(1, 1, 1, 0.85))

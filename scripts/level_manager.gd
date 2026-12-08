@@ -1,9 +1,6 @@
 extends RefCounted
 class_name LevelManager
 
-## Catálogo de escenarios a ESCALA REAL (1 m = 40 px) del plantel CEMSaD 22 ENTHAVI (COBAEM).
-## Gestiona la configuración métrica, spawns, metas, enemigos y obstáculos de cada nivel.
-## Permite detectar automáticamente nuevos mapas PNG/JPG/WebP colocados en 'res://escenarios/'.
 
 const ESCENARIOS_DIR := "res://escenarios/"
 const SCALE_PX_PER_METER := 40.0
@@ -24,7 +21,7 @@ static func get_default_levels() -> Array[Dictionary]:
 			"classroom_index": 0,
 			"classroom_name": "Salón 1: Laboratorio",
 			"quota_to_boss": 3,
-			"boss_type": 0, # Boss.BossType.APATIA
+			"boss_type": 0,
 			"boss_spawn": Vector2(240, 360),
 			"students": [
 				{ "name": "Mateo", "gender": 0, "pos": Vector2(340, 320), "initial_state": 0 },
@@ -37,21 +34,13 @@ static func get_default_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.GROSERIA, "pos": Vector2(260, 440) },
 			],
 			"obstacles": [
-				# Muro de contención norte + Muro institucional COBAEM guinda
 				Rect2(0, 0, 600, 220),
-				# Jardinera del Osito Topiario
 				Rect2(288, 220, 260, 80),
-				# Edificio D: Laboratorio de Usos Múltiples (12.8x7.2m), Reactivos y Almacén
 				Rect2(604, 0, 836, 390),
-				# 3 Autos reales estacionados en batería (Sedán rojo, Mazda 2 y Kangoo)
 				Rect2(600, 410, 300, 120),
-				# Sistema Captador de Agua Pluvial (5.0x5.0m = 25 m²)
 				Rect2(1150, 510, 220, 220),
-				# Caseta de Vigilancia C.V. (3.0x2.5m = 7.5 m²)
 				Rect2(36, 530, 140, 150),
-				# Portón Triple Abatible sur
 				Rect2(0, 820, 560, 60),
-				# Barda Perimetral Oriente
 				Rect2(1400, 0, 40, 880),
 			]
 		},
@@ -69,7 +58,7 @@ static func get_default_levels() -> Array[Dictionary]:
 			"classroom_index": 1,
 			"classroom_name": "Salón 2: Aula 1 — Edificio A",
 			"quota_to_boss": 4,
-			"boss_type": 1, # Boss.BossType.DESPERDICIO
+			"boss_type": 1,
 			"boss_spawn": Vector2(320, 300),
 			"students": [
 				{ "name": "Carlos", "gender": 0, "pos": Vector2(1350, 320), "initial_state": 0 },
@@ -82,13 +71,9 @@ static func get_default_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.GROSERIA, "pos": Vector2(230, 440) },
 			],
 			"obstacles": [
-				# Jardinera norte con setos podados y pinos en espiral
 				Rect2(0, 0, 1600, 220),
-				# Edificio A: Almacén, Aula 1 (8x7m), Aula 2 (8x7m) y Sanitarios H/M (6x7m)
 				Rect2(356, 368, 1150, 400),
-				# Barra sur del Desayunador / Cafetería (libera la banca sur de la mesa picnic)
 				Rect2(108, 570, 248, 200),
-				# Muro verde menta poniente
 				Rect2(0, 200, 96, 560),
 			]
 		},
@@ -106,7 +91,7 @@ static func get_default_levels() -> Array[Dictionary]:
 			"classroom_index": 2,
 			"classroom_name": "Salón 3: Sala Cívica",
 			"quota_to_boss": 4,
-			"boss_type": 2, # Boss.BossType.INTOLERANCIA
+			"boss_type": 2,
 			"boss_spawn": Vector2(300, 240),
 			"students": [
 				{ "name": "Valeria", "gender": 1, "pos": Vector2(260, 260), "initial_state": 0 },
@@ -120,11 +105,8 @@ static func get_default_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.GROSERIA, "pos": Vector2(126, 480) },
 			],
 			"obstacles": [
-				# Muro de contención norte de piedra braza negra (4.00 m de altura) y bodega
 				Rect2(224, 0, 1376, 196),
-				# Barda colindante poniente
 				Rect2(0, 0, 36, 900),
-				# Muro lateral (alfarda color vino) entre Plaza Cívica y Escalinata S
 				Rect2(216, 72, 20, 668),
 			]
 		},
@@ -142,7 +124,7 @@ static func get_default_levels() -> Array[Dictionary]:
 			"classroom_index": 3,
 			"classroom_name": "Salón 4: Biblioteca",
 			"quota_to_boss": 4,
-			"boss_type": 3, # Boss.BossType.CIBERACOSO
+			"boss_type": 3,
 			"boss_spawn": Vector2(1100, 500),
 			"students": [
 				{ "name": "Fernanda", "gender": 1, "pos": Vector2(200, 480), "initial_state": 0 },
@@ -155,9 +137,7 @@ static func get_default_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.BULLYING, "pos": Vector2(1160, 495) },
 			],
 			"obstacles": [
-				# Edificio B (32.00 x 9.78 m): Aulas 3 y 4, Biblioteca y Sala de Maestros
 				Rect2(80, 0, 1280, 424),
-				# Jardín mirador sur (+4.00 m) con setos, pinos y barandal blanco
 				Rect2(0, 580, 1440, 220),
 			]
 		},
@@ -175,7 +155,7 @@ static func get_default_levels() -> Array[Dictionary]:
 			"classroom_index": 4,
 			"classroom_name": "Salón 5: Cómputo",
 			"quota_to_boss": 4,
-			"boss_type": 4, # Boss.BossType.PLAGIO
+			"boss_type": 4,
 			"boss_spawn": Vector2(1150, 580),
 			"students": [
 				{ "name": "Sofía", "gender": 1, "pos": Vector2(200, 580), "initial_state": 0 },
@@ -188,11 +168,8 @@ static func get_default_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.ACOSO, "pos": Vector2(1100, 575) },
 			],
 			"obstacles": [
-				# Edificio C (Planta Alta Taller de Cómputo 115.2m² / Aula 6 + Planta Baja Admin / Aula 5)
 				Rect2(48, 0, 1168, 512),
-				# Murete verde claro oriente junto a la rampa
 				Rect2(1220, 380, 180, 140),
-				# Jardín sur del Asta Bandera y ciprés central
 				Rect2(0, 650, 1130, 230),
 			]
 		},
@@ -210,7 +187,7 @@ static func get_default_levels() -> Array[Dictionary]:
 			"classroom_index": 5,
 			"classroom_name": "Salón 6: Gimnasio / Aula Magna",
 			"quota_to_boss": 5,
-			"boss_type": 5, # Boss.BossType.BULLYING
+			"boss_type": 5,
 			"boss_spawn": Vector2(736, 368),
 			"students": [
 				{ "name": "Emiliano", "gender": 0, "pos": Vector2(260, 340), "initial_state": 0 },
@@ -224,22 +201,15 @@ static func get_default_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.BULLYING, "pos": Vector2(1020, 480) },
 			],
 			"obstacles": [
-				# Muro perimetral norte verde claro de la cancha
 				Rect2(120, 0, 1220, 56),
-				# Estructura de portería y tablero de básquetbol poniente
 				Rect2(192, 356, 18, 24),
-				# Estructura de portería y tablero de básquetbol oriente
 				Rect2(1264, 356, 18, 24),
-				# Zona de Bancas y Mesas de Estudio al sur (260 m²)
 				Rect2(0, 690, 1360, 210),
-				# Barda Perimetral Oriente Acotada (52.00 m)
 				Rect2(1350, 0, 90, 900),
 			]
 		}
 	]
 
-## Catálogo de los 6 Salones de Clases Interiores (CEMSaD 22 ENTHAVI)
-## En cada salón, antivalores rodean e intimidan a un alumno, y el jefe es el Maestro Desinterés
 static func get_classroom_levels() -> Array[Dictionary]:
 	return [
 		{
@@ -255,7 +225,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 			"goal_position": Vector2(720, 380),
 			"goal_label": "Edificio A ->",
 			"quota_to_boss": 4,
-			"boss_type": 6, # Boss.BossType.DESINTERES
+			"boss_type": 6,
 			"boss_spawn": Vector2(400, 175),
 			"students": [
 				{ "name": "Mateo", "gender": 0, "pos": Vector2(600, 290), "initial_state": 0 }
@@ -267,14 +237,14 @@ static func get_classroom_levels() -> Array[Dictionary]:
 				{ "type": Enemy.Type.GROSERIA, "pos": Vector2(655, 290) },
 			],
 			"obstacles": [
-				Rect2(0, 0, 800, 80),     # Muro norte y pizarrón
-				Rect2(0, 440, 800, 40),   # Muro sur
-				Rect2(764, 0, 36, 480),   # Muro oriente
-				Rect2(0, 0, 36, 330),     # Muro poniente superior
-				Rect2(340, 105, 120, 50), # Escritorio del maestro
-				Rect2(100, 180, 180, 55), # Mesa de laboratorio 1
-				Rect2(100, 275, 180, 55), # Mesa de laboratorio 2
-				Rect2(310, 275, 180, 55), # Mesa de laboratorio 3
+				Rect2(0, 0, 800, 80),
+				Rect2(0, 440, 800, 40),
+				Rect2(764, 0, 36, 480),
+				Rect2(0, 0, 36, 330),
+				Rect2(340, 105, 120, 50),
+				Rect2(100, 180, 180, 55),
+				Rect2(100, 275, 180, 55),
+				Rect2(310, 275, 180, 55),
 			]
 		},
 		{
@@ -290,7 +260,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 			"goal_position": Vector2(720, 120),
 			"goal_label": "Plaza Cívica ->",
 			"quota_to_boss": 4,
-			"boss_type": 6, # Boss.BossType.DESINTERES
+			"boss_type": 6,
 			"boss_spawn": Vector2(400, 175),
 			"students": [
 				{ "name": "María", "gender": 1, "pos": Vector2(520, 260), "initial_state": 0 }
@@ -307,7 +277,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 				Rect2(764, 0, 36, 480),
 				Rect2(0, 0, 36, 330),
 				Rect2(340, 105, 120, 50),
-				Rect2(90, 185, 100, 48),  # Pupitres
+				Rect2(90, 185, 100, 48),
 				Rect2(210, 185, 100, 48),
 				Rect2(90, 265, 100, 48),
 				Rect2(210, 265, 100, 48),
@@ -326,7 +296,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 			"goal_position": Vector2(710, 390),
 			"goal_label": "Edificio B ->",
 			"quota_to_boss": 4,
-			"boss_type": 6, # Boss.BossType.DESINTERES
+			"boss_type": 6,
 			"boss_spawn": Vector2(400, 185),
 			"students": [
 				{ "name": "Valeria", "gender": 1, "pos": Vector2(620, 230), "initial_state": 0 }
@@ -342,8 +312,8 @@ static func get_classroom_levels() -> Array[Dictionary]:
 				Rect2(0, 440, 800, 40),
 				Rect2(764, 0, 36, 480),
 				Rect2(0, 0, 36, 330),
-				Rect2(330, 95, 140, 60),  # Podio cívico
-				Rect2(90, 195, 95, 45),   # Filas de sillas
+				Rect2(330, 95, 140, 60),
+				Rect2(90, 195, 95, 45),
 				Rect2(205, 195, 95, 45),
 				Rect2(90, 270, 95, 45),
 				Rect2(205, 270, 95, 45),
@@ -362,7 +332,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 			"goal_position": Vector2(715, 130),
 			"goal_label": "Edificio C ->",
 			"quota_to_boss": 4,
-			"boss_type": 6, # Boss.BossType.DESINTERES
+			"boss_type": 6,
 			"boss_spawn": Vector2(420, 180),
 			"students": [
 				{ "name": "Fernanda", "gender": 1, "pos": Vector2(560, 320), "initial_state": 0 }
@@ -379,7 +349,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 				Rect2(764, 0, 36, 480),
 				Rect2(0, 0, 36, 330),
 				Rect2(340, 105, 120, 50),
-				Rect2(85, 180, 50, 140),  # Estantes de biblioteca
+				Rect2(85, 180, 50, 140),
 				Rect2(190, 180, 50, 140),
 				Rect2(295, 180, 50, 140),
 			]
@@ -397,7 +367,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 			"goal_position": Vector2(715, 375),
 			"goal_label": "Cancha ->",
 			"quota_to_boss": 4,
-			"boss_type": 6, # Boss.BossType.DESINTERES
+			"boss_type": 6,
 			"boss_spawn": Vector2(390, 180),
 			"students": [
 				{ "name": "Diego", "gender": 0, "pos": Vector2(590, 240), "initial_state": 0 }
@@ -414,7 +384,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 				Rect2(764, 0, 36, 480),
 				Rect2(0, 0, 36, 330),
 				Rect2(340, 105, 120, 50),
-				Rect2(80, 185, 220, 50),  # Mesas de computadoras
+				Rect2(80, 185, 220, 50),
 				Rect2(80, 270, 220, 50),
 			]
 		},
@@ -431,7 +401,7 @@ static func get_classroom_levels() -> Array[Dictionary]:
 			"goal_position": Vector2(715, 240),
 			"goal_label": "Cancha ->",
 			"quota_to_boss": 4,
-			"boss_type": 6, # Boss.BossType.DESINTERES
+			"boss_type": 6,
 			"boss_spawn": Vector2(380, 175),
 			"students": [
 				{ "name": "Alejandro", "gender": 0, "pos": Vector2(520, 300), "initial_state": 0 }
@@ -447,13 +417,12 @@ static func get_classroom_levels() -> Array[Dictionary]:
 				Rect2(0, 440, 800, 40),
 				Rect2(764, 0, 36, 480),
 				Rect2(0, 0, 36, 330),
-				Rect2(340, 95, 120, 45),  # Escritorio
-				Rect2(90, 190, 55, 90),   # Carrito de balones
+				Rect2(340, 95, 120, 45),
+				Rect2(90, 190, 55, 90),
 			]
 		}
 	]
 
-## Obtiene el salón correspondiente a un edificio
 static func get_classroom_for_building(building_id: int) -> Dictionary:
 	var classrooms := get_classroom_levels()
 	for c in classrooms:
@@ -461,7 +430,6 @@ static func get_classroom_for_building(building_id: int) -> Dictionary:
 			return c
 	return classrooms[0] if not classrooms.is_empty() else {}
 
-## Obtiene la campaña completa intercalando exteriores y salones de clase (12 fases + extras si existen)
 static func get_all_campaign_stages() -> Array[Dictionary]:
 	var default_lvls := get_default_levels()
 	var classrooms := get_classroom_levels()
@@ -476,7 +444,6 @@ static func get_all_campaign_stages() -> Array[Dictionary]:
 			stages.append(extra_lvl)
 	return stages
 
-## Obtiene todos los niveles, incluyendo cualquier escenario adicional detectado en 'escenarios/'
 static func get_all_levels() -> Array[Dictionary]:
 	var levels := get_default_levels()
 	var known_images: Array[String] = []

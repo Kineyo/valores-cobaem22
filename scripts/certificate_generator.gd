@@ -1,10 +1,6 @@
 extends RefCounted
 class_name CertificateGenerator
 
-## Generador puro en GDScript de certificados institucionales PDF 1.4.
-## Produce archivos vectoriales en Tamaño Carta (8.5x11" = 612x792 pt) y Tamaño 5x7 (5x7" = 360x504 pt)
-## con el texto oficial del COBAEM CEMSaD 22 ENTHAVI, campo de nombre vacío y dificultad inicial.
-
 const LETTER_WIDTH_PT := 612.0
 const LETTER_HEIGHT_PT := 792.0
 const SIZE_5X7_WIDTH_PT := 360.0
@@ -20,7 +16,7 @@ const LOGO_CENTER_PATH := "res://assets/logos/cobaem-logo.jpeg"
 static var _logo_pdf_cache: Dictionary = {}
 
 const HEL_REGULAR_WIDTHS := {
-	" ": 278, "!": 278, "\"": 355, "(": 333, ")": 333, ",": 278, "-": 333, ".": 278, "/": 278,
+	" ": 278, "!": 278, "¡": 333, "\"": 355, "(": 333, ")": 333, ",": 278, "-": 333, ".": 278, "/": 278,
 	":": 278, ";": 278, "_": 556, "|": 260, "·": 278, "–": 556, "—": 1000,
 	"0": 556, "1": 556, "2": 556, "3": 556, "4": 556, "5": 556, "6": 556, "7": 556, "8": 556, "9": 556,
 	"A": 667, "B": 667, "C": 722, "D": 722, "E": 667, "F": 611, "G": 778, "H": 722, "I": 278, "J": 500,
@@ -34,7 +30,7 @@ const HEL_REGULAR_WIDTHS := {
 }
 
 const HEL_BOLD_WIDTHS := {
-	" ": 278, "!": 333, "\"": 474, "(": 333, ")": 333, ",": 278, "-": 333, ".": 278, "/": 278,
+	" ": 278, "!": 333, "¡": 333, "\"": 474, "(": 333, ")": 333, ",": 278, "-": 333, ".": 278, "/": 278,
 	":": 333, ";": 333, "_": 556, "|": 280, "·": 333, "–": 556, "—": 1000,
 	"0": 556, "1": 556, "2": 556, "3": 556, "4": 556, "5": 556, "6": 556, "7": 556, "8": 556, "9": 556,
 	"A": 722, "B": 722, "C": 722, "D": 722, "E": 667, "F": 611, "G": 778, "H": 722, "I": 278, "J": 556,
@@ -48,14 +44,13 @@ const HEL_BOLD_WIDTHS := {
 }
 
 const CP1252_EXTRA := {
-	8364: 128, # €
-	8220: 147, # “
-	8221: 148, # ”
-	8211: 150, # –
-	8212: 151, # —
+	8364: 128,
+	8220: 147,
+	8221: 148,
+	8211: 150,
+	8212: 151,
 }
 
-## Extrae si el personaje seleccionado es femenino desde GameSettings (o usa override_gender si >= 0)
 static func resolve_is_female(override_gender: int = -1) -> bool:
 	if override_gender >= 0:
 		return override_gender == 1
@@ -63,12 +58,11 @@ static func resolve_is_female(override_gender: int = -1) -> bool:
 	if ml is SceneTree:
 		var root := (ml as SceneTree).root
 		if root:
-			var gs := root.get_node_or_null("GameSettings")
+			var gs: Node = root.get_node_or_null("GameSettings")
 			if gs and "selected_character" in gs:
-				return int(gs.selected_character) == 1
+				return int(gs.get("selected_character")) == 1
 	return false
 
-## Construye el texto oficial exacto usando la dificultad inicial, nombre opcional y género seleccionado
 static func build_certificate_text(difficulty_name: String = "", recipient_name: String = "", override_gender: int = -1) -> String:
 	var diff := difficulty_name.strip_edges()
 	if diff.is_empty():
@@ -80,7 +74,6 @@ static func build_certificate_text(difficulty_name: String = "", recipient_name:
 		return "La alumna/Madre de familia/Maestra%s ha logrado completar el juego en modo: %s y es reconocida como una asesora de los valores en el Cobaem Cemsad Plantel 22 Enthavi. Gracias por el logro." % [holder, diff]
 	return "El alumno/Padre de familia/Maestro%s ha logrado completar el juego en modo: %s y es reconocido como un asesor de los valores en el Cobaem Cemsad Plantel 22 Enthavi. Gracias por el logro." % [holder, diff]
 
-## Extrae la dificultad inicial desde GameSettings cuando está disponible en el árbol de escena
 static func resolve_initial_difficulty() -> String:
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree:
@@ -94,7 +87,6 @@ static func resolve_initial_difficulty() -> String:
 					return str(gs.difficulty_name())
 	return "Normal"
 
-## Descarga individual de un formato en Web (1 descarga por gesto para evitar bloqueo de pop-up)
 static func download_single_pdf(format_id: String, difficulty_name: String = "", recipient_name: String = "", override_gender: int = -1) -> Dictionary:
 	var diff := difficulty_name.strip_edges()
 	if diff.is_empty():
@@ -114,7 +106,6 @@ static func download_single_pdf(format_id: String, difficulty_name: String = "",
 		return { "success": true, "downloaded_web": true, "filename": fname }
 	return generate_certificates(diff, "", recipient_name, override_gender)
 
-## Genera ambos archivos PDF (Tamaño Carta y Tamaño 5x7) y los guarda en almacenamiento / galería
 static func generate_certificates(difficulty_name: String = "", extra_dir: String = "", recipient_name: String = "", override_gender: int = -1) -> Dictionary:
 	var diff := difficulty_name.strip_edges()
 	if diff.is_empty():
@@ -133,7 +124,6 @@ static func generate_certificates(difficulty_name: String = "", extra_dir: Strin
 	if not extra_dir.strip_edges().is_empty():
 		candidate_dirs.append(extra_dir.strip_edges())
 	else:
-		# Directorio Documentos del sistema (y Descargas en Android) con respaldo en user://
 		if OS.has_feature("android"):
 			var dl_dir := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
 			if not dl_dir.is_empty() and DirAccess.dir_exists_absolute(dl_dir):
@@ -192,7 +182,6 @@ static func _write_bytes(abs_path: String, bytes: PackedByteArray) -> bool:
 	f.close()
 	return FileAccess.file_exists(abs_path)
 
-## Construye los bytes completos de un documento PDF 1.4 de 1 página con tabla xref exacta e imágenes incrustadas
 static func build_pdf_bytes(width_pt: float, height_pt: float, difficulty_name: String, body_text: String, format_label: String, recipient_name: String = "", override_gender: int = -1) -> PackedByteArray:
 	var left_logo := _get_logo_pdf_data(LOGO_TOP_LEFT_PATH, 240)
 	var right_logo := _get_logo_pdf_data(LOGO_TOP_RIGHT_PATH, 240)
@@ -234,7 +223,6 @@ static func build_pdf_bytes(width_pt: float, height_pt: float, difficulty_name: 
 	var full_pdf_ascii := body + xref + trailer
 	return full_pdf_ascii.to_ascii_buffer()
 
-## Carga una imagen de logo desde res:// (sin alterar archivos en disco) y la codifica para XObject /Image
 static func _get_logo_pdf_data(res_path: String, max_dim: int = 240) -> Dictionary:
 	var cache_key := "%s_%d" % [res_path, max_dim]
 	if _logo_pdf_cache.has(cache_key):
@@ -301,14 +289,12 @@ static func _build_image_xobject(obj_num: int, data: Dictionary) -> String:
 	var h := int(data.get("height", 1))
 	var hex_str := str(data.get("hex", "789c63f8ffff3f030005fe02fe>"))
 	if data.is_empty():
-		# Imagen blanca 1x1 de respaldo si el recurso faltase
 		var empty_px := PackedByteArray([255, 255, 255])
 		hex_str = empty_px.compress(FileAccess.COMPRESSION_DEFLATE).hex_encode() + ">"
 		w = 1
 		h = 1
 	return "%d 0 obj\n<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /FlateDecode] /Length %d >>\nstream\n%s\nendstream\nendobj\n" % [obj_num, w, h, hex_str.length(), hex_str]
 
-## Construye el stream de dibujo vectorial, logos y tipografía ajustada sin desbordamientos
 static func _build_page_stream(w: float, h: float, difficulty_name: String, body_text: String, format_label: String, logo_dims: Dictionary = {}, recipient_name: String = "", override_gender: int = -1) -> String:
 	var compact := w < 450.0
 	var margin := 20.0 if compact else 36.0
@@ -323,11 +309,9 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	var header_y := h - inner_m - header_h
 
 	var lines: Array[String] = []
-	# Fondo crema pergamino
 	lines.append("0.985 0.975 0.945 rg")
 	lines.append("%.2f %.2f %.2f %.2f re f" % [margin, margin, cw, ch])
 
-	# Marco exterior guinda institucional y marco interior dorado
 	lines.append("0.42 0.11 0.18 RG")
 	lines.append("%.2f w" % (2.8 if compact else 4.2))
 	lines.append("%.2f %.2f %.2f %.2f re S" % [margin, margin, cw, ch])
@@ -336,13 +320,11 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	lines.append("%.2f w" % (1.2 if compact else 1.8))
 	lines.append("%.2f %.2f %.2f %.2f re S" % [inner_m, inner_m, icw, ich])
 
-	# Remates dorados en las esquinas inferiores
 	var sq := 8.0 if compact else 12.0
 	lines.append("0.78 0.63 0.28 rg")
 	lines.append("%.2f %.2f %.2f %.2f re f" % [inner_m, inner_m, sq, sq])
 	lines.append("%.2f %.2f %.2f %.2f re f" % [w - inner_m - sq, inner_m, sq, sq])
 
-	# Encabezado oficial guinda
 	lines.append("0.42 0.11 0.18 rg")
 	lines.append("%.2f %.2f %.2f %.2f re f" % [inner_m, header_y, icw, header_h])
 
@@ -350,7 +332,6 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	lines.append("1.5 w")
 	lines.append("%.2f %.2f m %.2f %.2f l S" % [inner_m, header_y, w - inner_m, header_y])
 
-	# Logos en las esquinas superiores izquierda ('logo cobaem.png') y derecha ('nuevo_logo_cobaem.jpeg')
 	var top_logo_box := 48.0 if compact else 68.0
 	var top_side_pad := 6.0 if compact else 10.0
 	var top_box_y := header_y + (header_h - top_logo_box) * 0.5
@@ -369,13 +350,11 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	lines.append(_pdf_draw_image_fit("ImLeft", left_box_x + logo_inner_pad, top_box_y + logo_inner_pad, top_logo_box - logo_inner_pad * 2.0, top_logo_box - logo_inner_pad * 2.0, left_dim.x, left_dim.y))
 	lines.append(_pdf_draw_image_fit("ImRight", right_box_x + logo_inner_pad, top_box_y + logo_inner_pad, top_logo_box - logo_inner_pad * 2.0, top_logo_box - logo_inner_pad * 2.0, right_dim.x, right_dim.y))
 
-	# Texto del encabezado estrictamente confinado al área central entre ambos logos
 	var header_text_max_w := icw - 2.0 * (top_side_pad + top_logo_box + (8.0 if compact else 12.0))
 	lines.append(_pdf_centered_text(cx, header_y + header_h * 0.68, "COLEGIO DE BACHILLERES", "F2", 9.2 if compact else 14.2, "0.99 0.94 0.78", header_text_max_w))
 	lines.append(_pdf_centered_text(cx, header_y + header_h * 0.46, "DEL ESTADO DE MÉXICO", "F2", 8.5 if compact else 12.6, "0.99 0.94 0.78", header_text_max_w))
 	lines.append(_pdf_centered_text(cx, header_y + header_h * 0.20, "PLANTEL CEMSaD 22 ENTHAVI", "F2", 7.8 if compact else 11.4, "0.94 0.80 0.42", header_text_max_w))
 
-	# Título y subtítulo restringidos dentro del ancho interno
 	var content_max_w := icw - (20.0 if compact else 36.0)
 	var title_y := header_y - (26.0 if compact else 44.0)
 	lines.append(_pdf_centered_text(cx, title_y, "CONSTANCIA Y RECONOCIMIENTO", "F2", 13.5 if compact else 20.0, "0.35 0.09 0.15", content_max_w))
@@ -383,13 +362,11 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	var sub_y := title_y - (16.0 if compact else 24.0)
 	lines.append(_pdf_centered_text(cx, sub_y, "CAMPEONES DE LOS VALORES · CULTURA DE PAZ ESCOLAR", "F1", 8.2 if compact else 11.5, "0.28 0.30 0.36", content_max_w))
 
-	# Línea dorada separadora
 	var sep_y := sub_y - (10.0 if compact else 15.0)
 	var sep_half := icw * 0.36
 	lines.append("0.78 0.63 0.28 RG 1.2 w")
 	lines.append("%.2f %.2f m %.2f %.2f l S" % [cx - sep_half, sep_y, cx + sep_half, sep_y])
 
-	# Cuadro central del cuerpo del certificado con autoajuste para evitar desbordamientos
 	var is_fem := resolve_is_female(override_gender) or body_text.begins_with("La alumna/")
 	var role_prefix := "La alumna/Madre de familia/Maestra" if is_fem else "El alumno/Padre de familia/Maestro"
 	var f_body := 9.4 if compact else 13.6
@@ -424,11 +401,9 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 		var font_choice := "F2" if is_highlight else "F1"
 		lines.append(_pdf_centered_text(cx, body_start_y - float(i) * line_step, wrapped[i], font_choice, f_body, "0.10 0.12 0.16", content_max_w))
 
-	# Logo central institucional ('cobaem-logo.jpeg') en reemplazo del texto 'COBAEM'
 	var seal_size := 76.0 if compact else 112.0
 	var seal_center_y := inner_m + (116.0 if compact else 182.0)
 
-	# Recuadro destacado de dificultad con ancho adaptado al texto interno y separación segura del sello
 	var badge_h := 26.0 if compact else 36.0
 	var min_badge_y := seal_center_y + seal_size * 0.5 + badge_h * 0.5 + 6.0
 	var badge_y := maxf(body_start_y - float(wrapped.size()) * line_step - (14.0 if compact else 26.0), min_badge_y)
@@ -453,7 +428,6 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	var center_dim: Vector2 = logo_dims.get("ImCenter", Vector2.ONE)
 	lines.append(_pdf_draw_image_fit("ImCenter", seal_x + seal_pad, seal_y + seal_pad, seal_size - seal_pad * 2.0, seal_size - seal_pad * 2.0, center_dim.x, center_dim.y))
 
-	# Firmas al pie del certificado
 	var sig_y := inner_m + (42.0 if compact else 64.0)
 	var sig_w := 106.0 if compact else 170.0
 	var left_sig_x := inner_m + (66.0 if compact else 118.0)
@@ -467,7 +441,6 @@ static func _build_page_stream(w: float, h: float, difficulty_name: String, body
 	lines.append(_pdf_centered_text(left_sig_x, sig_y - 12.0, "Dirección del Plantel", "F2", f_sig, "0.20 0.22 0.28", sig_w))
 	lines.append(_pdf_centered_text(right_sig_x, sig_y - 12.0, "Coordinación de Valores", "F2", f_sig, "0.20 0.22 0.28", sig_w))
 
-	# Pie técnico de formato
 	var date_dict := Time.get_date_dict_from_system()
 	var date_str := "%04d-%02d-%02d" % [int(date_dict.get("year", 2026)), int(date_dict.get("month", 1)), int(date_dict.get("day", 1))]
 	lines.append(_pdf_centered_text(cx, inner_m + 7.0, "Temoaya, Estado de México · %s · Formato %s" % [date_str, format_label], "F1", 6.0 if compact else 8.0, "0.45 0.45 0.50", icw - 14.0))
@@ -529,7 +502,6 @@ static func _wrap_text(text: String, max_chars: int) -> Array[String]:
 		lines.append(cur)
 	return lines
 
-## Convierte Unicode a escapes octales WinAnsiEncoding (CP1252) de 7 bits para offset 1:1 en tabla xref
 static func _encode_pdf_winansi(text: String) -> String:
 	var out := ""
 	for i in range(text.length()):

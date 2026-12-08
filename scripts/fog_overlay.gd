@@ -1,17 +1,10 @@
 extends Node2D
 class_name FogOverlay
 
-## Niebla del Desinterés (CEMSaD 22 ENTHAVI).
-## Representa la indiferencia y ceguera institucional ante el acoso escolar.
-## Envuelve el escenario en bruma atmosférica realista con vapor volumétrico en movimiento
-## donde solo la verdad y la virtud del alumno irradian luz.
-## Los antivalores (enemigos) quedan completamente ocultos en la niebla fuera del radio de luz.
-## En la oscuridad, el Maestro Desinterés se delata mediante ojos rojos ardientes y corazón oscuro palpitante.
-
 const FOG_SHADER := preload("res://shaders/fog_of_war.gdshader")
 
 @export var is_fog_active: bool = false
-@export var light_radius: float = 145.0
+@export var light_radius: float = 205.0
 var desperation_darkness: bool = false
 
 var light_sources: Array = []
@@ -24,6 +17,10 @@ var _anim_time: float = 0.0
 var _needs_restore: bool = false
 var _active_light_positions: Array[Vector2] = []
 var _active_light_radii: Array[float] = []
+var _redraw_accum: float = 0.0
+var _last_boss_drawn_pos: Vector2 = Vector2(-9999, -9999)
+var _last_boss_vanished: bool = false
+var _last_drawn_alpha: float = -1.0
 
 var _color_rect: ColorRect
 var _shader_mat: ShaderMaterial
@@ -32,7 +29,6 @@ func _ready() -> void:
 	z_index = 65
 	visible = false
 
-	# Capa visual de shader con vapor atmosférico y corte dinámico de luz
 	_shader_mat = ShaderMaterial.new()
 	_shader_mat.shader = FOG_SHADER
 
@@ -49,22 +45,22 @@ func set_fog(active: bool, instant: bool = false) -> void:
 		_fog_alpha = 1.0 if active else 0.0
 		visible = active
 		if _shader_mat:
-			_shader_mat.set_shader_parameter("fog_alpha", _fog_alpha)
+			var shader_alpha := _fog_alpha * (1.0 if desperation_darkness else 0.94)
+			_shader_mat.set_shader_parameter("fog_alpha", shader_alpha)
 		_update_enemies_visibility()
 		queue_redraw()
 
-## Activa o desactiva el oscurecimiento extremo durante la fase final del Jefe
 func set_desperation_darkness(enabled: bool) -> void:
 	desperation_darkness = enabled
 	if _shader_mat:
 		if enabled:
 			_shader_mat.set_shader_parameter("fog_color", Color(0.01, 0.01, 0.03, 0.99))
-			_shader_mat.set_shader_parameter("mist_color", Color(0.03, 0.02, 0.06, 0.96))
+			_shader_mat.set_shader_parameter("mist_color", Color(0.04, 0.04, 0.09, 0.95))
 			_shader_mat.set_shader_parameter("rim_glow_color", Color(0.95, 0.35, 0.45, 0.32))
 		else:
-			_shader_mat.set_shader_parameter("fog_color", Color(0.07, 0.09, 0.15, 0.99))
-			_shader_mat.set_shader_parameter("mist_color", Color(0.15, 0.19, 0.28, 0.92))
-			_shader_mat.set_shader_parameter("rim_glow_color", Color(1.0, 0.92, 0.65, 0.38))
+			_shader_mat.set_shader_parameter("fog_color", Color(0.07, 0.09, 0.15, 0.97))
+			_shader_mat.set_shader_parameter("mist_color", Color(0.15, 0.19, 0.28, 0.90))
+			_shader_mat.set_shader_parameter("rim_glow_color", Color(1.0, 0.92, 0.65, 0.35))
 
 func _update_rect_geometry() -> void:
 	if not _color_rect:
@@ -87,7 +83,16 @@ func _process(delta: float) -> void:
 		_update_shader_uniforms()
 		_update_enemies_visibility(delta)
 		if boss_node != null and is_instance_valid(boss_node):
-			queue_redraw()
+			var vanished := bool(boss_node.get("_is_covered_and_vanished"))
+			_redraw_accum += delta
+			var pos_changed := boss_node.global_position.distance_squared_to(_last_boss_drawn_pos) > 1.0
+			var alpha_changed := absf(_fog_alpha - _last_drawn_alpha) > 0.02
+			if vanished != _last_boss_vanished or (not vanished and (_redraw_accum >= 0.05 or pos_changed or alpha_changed)):
+				_redraw_accum = 0.0
+				_last_boss_vanished = vanished
+				_last_boss_drawn_pos = boss_node.global_position
+				_last_drawn_alpha = _fog_alpha
+				queue_redraw()
 	else:
 		visible = false
 		if _needs_restore:
@@ -98,26 +103,25 @@ func _update_shader_uniforms() -> void:
 	if not _shader_mat:
 		return
 
-	_shader_mat.set_shader_parameter("fog_alpha", _fog_alpha)
+	var shader_alpha := _fog_alpha * (1.0 if desperation_darkness else 0.94)
+	_shader_mat.set_shader_parameter("fog_alpha", shader_alpha)
 	_shader_mat.set_shader_parameter("time", _anim_time)
 	_shader_mat.set_shader_parameter("light_radius_1", light_radius)
 
-	# Asignar posiciones globales de hasta 6 fuentes de luz activas
-	var active_positions: Array[Vector2] = []
+	_active_light_positions.clear()
 	for node in light_sources:
 		if node != null and is_instance_valid(node) and node is Node2D:
-			active_positions.append((node as Node2D).global_position)
+			_active_light_positions.append((node as Node2D).global_position)
 
 	for slot in range(6):
 		var pos_name := "light_pos_%d" % (slot + 1)
 		var rad_name := "light_radius_%d" % (slot + 1)
-		if slot < active_positions.size():
-			_shader_mat.set_shader_parameter(pos_name, active_positions[slot])
+		if slot < _active_light_positions.size():
+			_shader_mat.set_shader_parameter(pos_name, _active_light_positions[slot])
 			_shader_mat.set_shader_parameter(rad_name, light_radius if slot == 0 else (90.0 if slot <= 2 else 85.0))
 		else:
 			_shader_mat.set_shader_parameter(pos_name, Vector2(-2000, -2000))
 
-## Oculta a los antivalores que se encuentran inmersos en la niebla profunda
 func _update_enemies_visibility(delta: float = 0.016) -> void:
 	var container: Node2D = enemies_container
 	if container == null and get_parent() != null:
@@ -166,7 +170,6 @@ func _update_enemies_visibility(delta: float = 0.016) -> void:
 		var target_a := lerpf(1.0, best_vis, _fog_alpha)
 		child.modulate.a = target_a
 
-## Restaura la opacidad al 100% de todos los enemigos cuando la niebla se disipa
 func _restore_all_enemies_visibility() -> void:
 	var container: Node2D = enemies_container
 	if container == null and get_parent() != null:
@@ -181,10 +184,6 @@ func _draw() -> void:
 	if _fog_alpha <= 0.05:
 		return
 
-	# -------------------------------------------------------------------------
-	# SIMBOLOGÍA VISIBLE EN LA NIEBLA: OJOS ROJOS Y CORAZÓN OSCURO DEL MAESTRO
-	# (Nunca delatar la posición si el jefe está cubierto e invisible)
-	# -------------------------------------------------------------------------
 	if boss_node != null and is_instance_valid(boss_node):
 		if bool(boss_node.get("_is_covered_and_vanished")):
 			return
@@ -194,14 +193,12 @@ func _draw() -> void:
 			draw_arc(b_pos + Vector2(0, -28), 32.0 * pulse, 0.0, TAU, 24, Color(0.95, 0.18, 0.35, 0.45 * _fog_alpha), 2.2)
 			return
 
-		# Ojos rojos ardientes atravesando la bruma
 		var eye_glow := Color(1.0, 0.15, 0.20, _fog_alpha)
 		draw_circle(b_pos + Vector2(-6, -58), 3.5 * pulse, eye_glow)
 		draw_circle(b_pos + Vector2(6, -58), 3.5 * pulse, eye_glow)
 		draw_circle(b_pos + Vector2(-6, -58), 1.8, Color(1.0, 0.9, 0.9, _fog_alpha))
 		draw_circle(b_pos + Vector2(6, -58), 1.8, Color(1.0, 0.9, 0.9, _fog_alpha))
 
-		# Corazón negro con resplandor carmesí pulsante
 		var heart_y := -40.0
 		var r_h := 7.0 * pulse
 		draw_circle(b_pos + Vector2(-4, heart_y), r_h, Color(0.9, 0.12, 0.25, 0.85 * _fog_alpha))
@@ -212,7 +209,6 @@ func _draw() -> void:
 			b_pos + Vector2(0, heart_y + 12.0 * pulse)
 		]), [Color(0.9, 0.12, 0.25, 0.85 * _fog_alpha)])
 
-		# Núcleo negro de indiferencia
 		draw_circle(b_pos + Vector2(-4, heart_y), r_h * 0.7, Color(0.06, 0.04, 0.08, 0.95 * _fog_alpha))
 		draw_circle(b_pos + Vector2(4, heart_y), r_h * 0.7, Color(0.06, 0.04, 0.08, 0.95 * _fog_alpha))
 		draw_polygon(PackedVector2Array([

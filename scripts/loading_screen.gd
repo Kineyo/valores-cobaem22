@@ -1,12 +1,6 @@
 extends Control
 class_name LoadingScreen
 
-## Pantalla de Carga Institucional (Loading Screen)
-## Colegio de Bachilleres del Estado de México — CEMSaD 22 ENTHAVI
-## Incluye barra de progreso reactiva, carrusel de frases formativas y logos oficiales.
-## 100% compatible con dispositivos móviles (Android/iOS), navegadores web y escritorio
-## sin riesgos de interbloqueos (deadlocks) de hilos ni estancamientos.
-
 @export var target_scene: String = "res://scenes/main.tscn"
 @export var min_display_time: float = 1.2
 
@@ -31,12 +25,12 @@ const TIPS: Array[String] = [
 ]
 
 const STATUS_MESSAGES: Array[String] = [
-	"Cargando infraestructura del plantel CEMSaD 22",
-	"Generando baldosas a escala real (1 metro = 40 px)",
-	"Sincronizando cotas arquitectónicas del CAD escolar",
-	"Cargando virtudes cívicas y antivalores formativos",
-	"Optimizando controles táctiles y de escritorio",
-	"Entorno verificado. Ingresando al plantel"
+	"Abriendo las puertas del plantel CEMSaD 22 ENTHAVI",
+	"Recorriendo patios, pasillos y áreas verdes",
+	"Preparando aulas, laboratorios y plaza cívica",
+	"Reuniendo a las y los estudiantes de COBAEM",
+	"Afinando el pulso de empatía y respeto mutuo",
+	"Todo listo. Ingresando al plantel escolar"
 ]
 
 var _preloaded_scene: PackedScene = null
@@ -49,6 +43,7 @@ var _current_progress: float = 0.0
 var _transition_triggered: bool = false
 var _last_input_was_gamepad: bool = false
 var _prompt_tween: Tween = null
+var _tip_tween: Tween = null
 var on_complete_callback: Callable = Callable()
 var custom_status_messages: Array[String] = []
 
@@ -99,9 +94,10 @@ func _exit_tree() -> void:
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 	if _prompt_tween and _prompt_tween.is_valid():
 		_prompt_tween.kill()
+	if _tip_tween and _tip_tween.is_valid():
+		_tip_tween.kill()
 
 func _setup_ui() -> void:
-	# Evitar que el fondo ColorRect bloquee toques o clics para acelerar la carga
 	var bg := get_node_or_null("Background") as Control
 	if bg:
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -166,7 +162,6 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	_tip_timer += delta
 
-	# Rotación del carrusel de frases formativas cada 4.0 segundos
 	if _tip_timer >= 4.0:
 		_tip_timer = 0.0
 		_tip_index = (_tip_index + 1) % TIPS.size()
@@ -195,29 +190,31 @@ func _process(delta: float) -> void:
 	if percent_label:
 		percent_label.text = "%d%%" % int(_current_progress)
 
-	# Mensajes de estado dinámicos conforme avanza la barra
 	var messages: Array[String] = custom_status_messages if not custom_status_messages.is_empty() else STATUS_MESSAGES
 	var status_idx := clampi(int((_current_progress / 100.0) * (messages.size() - 1)), 0, messages.size() - 1)
 	if status_label:
 		status_label.text = messages[status_idx]
 
 	var ready_in_mem := on_complete_callback.is_valid() or _preloaded_scene != null or not _threaded_requested
-	# Al completar el 100% y el tiempo mínimo de lectura
 	if ready_in_mem and _current_progress >= 99.5 and _elapsed >= min_display_time and not _can_proceed:
 		_can_proceed = true
 		_on_loading_completed()
 
 func _update_tip_text(animate: bool) -> void:
-	if not tip_label:
+	if not is_instance_valid(tip_label):
 		return
+	if _tip_tween and _tip_tween.is_valid():
+		_tip_tween.kill()
 	if animate:
-		var tw := create_tween()
-		tw.tween_property(tip_label, "modulate:a", 0.0, 0.2)
-		tw.tween_callback(func() -> void:
-			tip_label.text = TIPS[_tip_index]
+		_tip_tween = create_tween()
+		_tip_tween.tween_property(tip_label, "modulate:a", 0.0, 0.2)
+		_tip_tween.tween_callback(func() -> void:
+			if is_instance_valid(tip_label):
+				tip_label.text = TIPS[_tip_index]
 		)
-		tw.tween_property(tip_label, "modulate:a", 1.0, 0.3)
+		_tip_tween.tween_property(tip_label, "modulate:a", 1.0, 0.3)
 	else:
+		tip_label.modulate.a = 1.0
 		tip_label.text = TIPS[_tip_index]
 
 func _on_loading_completed() -> void:
@@ -230,7 +227,6 @@ func _on_loading_completed() -> void:
 		_prompt_tween.tween_property(prompt_label, "modulate:a", 0.3, 0.5)
 		_prompt_tween.tween_property(prompt_label, "modulate:a", 1.0, 0.5)
 
-	# Transición automática suave tras un breve instante si el nodo está en el árbol de escenas
 	if is_inside_tree() and get_tree():
 		get_tree().create_timer(0.35).timeout.connect(_transition_to_target)
 	else:
@@ -283,7 +279,9 @@ func _transition_to_target() -> void:
 			if transition_cb and transition_cb.has_method("transition_call"):
 				if transition_cb.is_busy:
 					await transition_cb.transition_finished
-				if is_inside_tree() and transition_cb.is_inside_tree():
+				if not is_instance_valid(self) or not is_inside_tree():
+					return
+				if is_instance_valid(transition_cb) and transition_cb.is_inside_tree():
 					transition_cb.transition_call(func():
 						cb.call()
 						if is_instance_valid(self):
@@ -296,18 +294,25 @@ func _transition_to_target() -> void:
 		return
 
 	if is_inside_tree() and get_tree():
+		var tree := get_tree()
 		var transition = get_node_or_null("/root/SceneTransition")
 		if transition and transition.has_method("change_scene"):
 			if transition.is_busy:
 				await transition.transition_finished
-			if is_inside_tree() and transition.is_inside_tree():
+			if not is_instance_valid(self) or not is_inside_tree() or get_tree() == null:
+				return
+			if is_instance_valid(transition) and transition.is_inside_tree():
 				if _preloaded_scene != null and transition.has_method("transition_call"):
-					transition.transition_call(func(): get_tree().change_scene_to_packed(_preloaded_scene))
+					var packed := _preloaded_scene
+					transition.transition_call(func():
+						if tree != null:
+							tree.change_scene_to_packed(packed)
+					)
 				else:
 					transition.change_scene(target_scene)
 				return
 
 		if _preloaded_scene != null:
-			get_tree().change_scene_to_packed(_preloaded_scene)
+			tree.change_scene_to_packed(_preloaded_scene)
 		else:
-			get_tree().change_scene_to_file(target_scene)
+			tree.change_scene_to_file(target_scene)

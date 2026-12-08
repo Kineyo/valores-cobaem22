@@ -1,8 +1,6 @@
 extends RefCounted
 class_name AssetLoader
 
-## Utilidad centralizada para carga resiliente de texturas desde res:// o archivos externos sin .import.
-
 static func load_texture(path: String) -> Texture2D:
 	if path.is_empty():
 		return null

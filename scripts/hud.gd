@@ -1,10 +1,6 @@
 extends CanvasLayer
 class_name HUD
 
-## Capa de interfaz gráfica de usuario (HUD).
-## Gestiona la visualización de corazones, barra de progreso con icono corredor,
-## y los paneles modales de pausa, victoria y derrota.
-
 signal restart_game
 signal go_to_menu
 signal use_item_requested
@@ -14,6 +10,9 @@ const HEART_EMPTY := preload("res://assets/sprites/corazon_vacio.png")
 
 @onready var title_label: Label = %TitleLabel
 @onready var hearts_container: HBoxContainer = %HeartsContainer
+@onready var hp_bar_group: HBoxContainer = get_node_or_null("%HpBarGroup")
+@onready var hp_bar: ProgressBar = get_node_or_null("%HpBar")
+@onready var hp_value_label: Label = get_node_or_null("%HpValueLabel")
 @onready var progress_bar: ProgressBar = %ProgressBar
 @onready var runner_icon: TextureRect = %RunnerIcon
 @onready var difficulty_label: Label = %DifficultyLabel
@@ -53,6 +52,7 @@ var _controls_tween: Tween
 var _boss_bar_tween: Tween
 var _boss_subtitle_label: Label
 var _boss_subtitle_tween: Tween
+var _hp_bar_tween: Tween
 var _heart_scale_tweens: Dictionary = {}
 var _heart_rot_tweens: Dictionary = {}
 var _intro_base_y: float = 0.0
@@ -60,6 +60,7 @@ var _intro_base_y_saved: bool = false
 var _adapted_touch: bool = false
 var _input_hint_mode: String = "keyboard"
 var _modal_safe_scale: Vector2 = Vector2.ONE
+var _gameplay_ui_visible: bool = true
 var btn_pause_mute: Button = null
 var _inventory_panel: PanelContainer = null
 var _inventory_btn: Button = null
@@ -69,10 +70,26 @@ var _last_item_info: Dictionary = {}
 var _esperanza_container: PanelContainer = null
 var _esperanza_bar: ProgressBar = null
 var _esperanza_label: Label = null
+var _reward_panel: PanelContainer = null
+var _reward_badge: ColorRect = null
+var _reward_label: Label = null
+var _reward_stylebox: StyleBoxFlat = null
+var _reward_active: bool = false
+var _reward_base_text: String = ""
+var _reward_duration: float = 0.0
+var _reward_time_left: float = 0.0
+var _reward_show_countdown: bool = false
+var _reward_clear_on_boss: bool = false
 
 func _ensure_nodes() -> void:
 	if hearts_container == null:
 		hearts_container = get_node_or_null("%HeartsContainer")
+	if hp_bar_group == null:
+		hp_bar_group = get_node_or_null("%HpBarGroup")
+	if hp_bar == null:
+		hp_bar = get_node_or_null("%HpBar")
+	if hp_value_label == null:
+		hp_value_label = get_node_or_null("%HpValueLabel")
 	if title_label == null:
 		title_label = get_node_or_null("%TitleLabel")
 	if progress_bar == null:
@@ -152,6 +169,10 @@ func _ready() -> void:
 			if btn_pause_menu and btn_pause_menu.get_parent() == pause_vbox:
 				pause_vbox.move_child(btn_pause_mute, btn_pause_menu.get_index())
 			UiJuice.attach_button(btn_pause_mute, sfx_ui)
+		for p_btn in [btn_resume, btn_pause_retry, btn_pause_mute, btn_pause_menu]:
+			if p_btn:
+				p_btn.size_flags_horizontal = Control.SIZE_FILL
+				p_btn.custom_minimum_size = Vector2(200, 36)
 	_refresh_pause_mute_label()
 	_refresh_pause_gender_subtitle()
 
@@ -165,6 +186,7 @@ func _ready() -> void:
 
 	_adapt_for_touch()
 	_ensure_inventory_ui()
+	_ensure_reward_ui()
 	_update_safe_area()
 	if is_inside_tree() and get_viewport():
 		if not get_viewport().size_changed.is_connected(_update_safe_area):
@@ -173,21 +195,62 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
+	if get_viewport() and get_viewport().size_changed.is_connected(_update_safe_area):
+		get_viewport().size_changed.disconnect(_update_safe_area)
+	_kill_all_tweens()
+	if is_paused:
+		is_paused = false
+		var gs = get_node_or_null("/root/GameSettings")
+		if gs:
+			if gs.has_method("release_pause"):
+				gs.release_pause(&"hud")
+			if gs.has_method("duck_music"):
+				gs.duck_music(false)
+
+func _kill_all_tweens() -> void:
+	for tw in [_overlay_tween, _intro_tween, _controls_tween, _boss_bar_tween, _boss_subtitle_tween, _hp_bar_tween]:
+		if tw and tw.is_valid():
+			tw.kill()
+	for tw in _heart_scale_tweens.values():
+		if tw and tw.is_valid():
+			tw.kill()
+	for tw in _heart_rot_tweens.values():
+		if tw and tw.is_valid():
+			tw.kill()
+	for tw in _panel_tweens.values():
+		if tw and tw.is_valid():
+			tw.kill()
+	_heart_scale_tweens.clear()
+	_heart_rot_tweens.clear()
+	_panel_tweens.clear()
+
+func _sync_runner_icon() -> void:
+	if progress_bar == null or runner_icon == null:
+		return
+	var ratio := progress_bar.value / 100.0
+	runner_icon.position.x = roundf(progress_bar.size.x * ratio - runner_icon.size.x * 0.5)
+	if runner_icon.visible:
+		runner_icon.position.y = -9.0
 
 func _process(delta: float) -> void:
+	if _reward_active and _reward_duration > 0.0:
+		_reward_time_left -= delta
+		if _reward_time_left <= 0.0:
+			clear_reward_status()
+		elif _reward_show_countdown and _reward_label and is_instance_valid(_reward_label):
+			_reward_label.text = "★ %s (%.1fs)" % [_reward_base_text, maxf(0.0, _reward_time_left)]
+			_position_reward_panel()
+
 	if progress_bar == null or runner_icon == null:
 		_ensure_nodes()
 	if progress_bar == null or runner_icon == null:
 		return
-	# La barra avanza con suavidad en vez de saltar
 	if absf(progress_bar.value - _target_progress) > 0.05:
 		progress_bar.value = lerpf(progress_bar.value, _target_progress, 1.0 - exp(-10.0 * delta))
-	else:
+		_sync_runner_icon()
+	elif progress_bar.value != _target_progress:
 		progress_bar.value = _target_progress
-	var ratio := progress_bar.value / 100.0
-	runner_icon.position.x = roundf(progress_bar.size.x * ratio - runner_icon.size.x * 0.5)
-	if runner_icon.visible and is_inside_tree() and get_tree() and not get_tree().paused:
-		runner_icon.position.y = -9.0
+		_sync_runner_icon()
 
 func _has_active_cutscene() -> bool:
 	for child in get_children():
@@ -212,7 +275,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: int = event.keycode
 		handled = true
 		if is_game_finished:
-			# Nota: ESPACIO no reinicia, para no reiniciar sin querer mientras se dispara
 			if key == KEY_R or key == KEY_ENTER or key == KEY_KP_ENTER:
 				_on_retry_pressed()
 			elif key == KEY_ESCAPE:
@@ -280,7 +342,6 @@ func _notification(what: int) -> void:
 			if can_pause and not is_game_finished and not is_paused and not is_transitioning:
 				set_paused(true)
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			# Si hay una cinemática de historia activa como hijo del HUD, delegar a ella
 			for child in get_children():
 				if child is StoryCutscene or child.has_method("_skip_cutscene"):
 					child._skip_cutscene()
@@ -292,7 +353,6 @@ func _notification(what: int) -> void:
 			elif can_pause:
 				set_paused(true)
 
-## Ajusta posiciones y márgenes del HUD para respetar muescas (notches) y Safe Areas de Android
 func _update_safe_area() -> void:
 	if not is_inside_tree() or get_viewport() == null:
 		return
@@ -302,7 +362,6 @@ func _update_safe_area() -> void:
 	var avail_w := maxf(260.0, vp_size.x - insets.position.x - insets.size.x)
 	var avail_h := maxf(200.0, vp_size.y - insets.position.y - insets.size.y)
 
-	# 1. Botón de Pausa / Menú: respetar muesca derecha y margen superior
 	var btn_w := 88.0
 	if btn_pause_hud:
 		btn_w = btn_pause_hud.custom_minimum_size.x if btn_pause_hud.custom_minimum_size.x > 0 else 88.0
@@ -312,7 +371,6 @@ func _update_safe_area() -> void:
 		btn_pause_hud.offset_top = insets.position.y
 		btn_pause_hud.offset_bottom = insets.position.y + btn_h
 
-	# 2. Panel Superior del HUD: respetar muesca izquierda y no traslapar con BtnPauseHud
 	var top_panel: Control = get_node_or_null("%TopPanel")
 	if top_panel:
 		top_panel.offset_left = insets.position.x
@@ -322,18 +380,19 @@ func _update_safe_area() -> void:
 
 	var top_bar_w := vp_size.x - insets.position.x - (insets.size.x + btn_w + 8.0)
 	if progress_bar:
-		progress_bar.custom_minimum_size.x = 74.0 if top_bar_w < 660.0 else 110.0
+		progress_bar.custom_minimum_size.x = 68.0 if top_bar_w < 660.0 else 96.0
 	if title_label:
-		title_label.custom_minimum_size.x = 78.0 if top_bar_w < 620.0 else (96.0 if top_bar_w < 680.0 else (175.0 if top_bar_w >= 740.0 else 140.0))
+		title_label.custom_minimum_size.x = 74.0 if top_bar_w < 620.0 else (88.0 if top_bar_w < 680.0 else (138.0 if top_bar_w >= 760.0 else 112.0))
 	if difficulty_label:
-		difficulty_label.visible = top_bar_w >= 680.0
-	var heart_sz := Vector2(18, 18) if top_bar_w < 640.0 else Vector2(22, 22)
+		difficulty_label.visible = top_bar_w >= 760.0
+	if hp_bar:
+		hp_bar.custom_minimum_size = Vector2(44.0, 12.0) if top_bar_w < 640.0 else Vector2(56.0, 14.0)
+	var heart_sz := Vector2(16, 16) if top_bar_w < 640.0 else Vector2(20, 20)
 	for h_icon in _hearts:
 		if is_instance_valid(h_icon):
 			h_icon.custom_minimum_size = heart_sz
 			h_icon.pivot_offset = heart_sz * 0.5
 
-	# 3. Barra de Jefe, Ranura de Ítem y Barra de Esperanza sin traslape en pantallas con notch o estrechas
 	var boss_half_w := minf(170.0, avail_w * 0.46)
 	if boss_bar_container:
 		boss_bar_container.offset_left = -boss_half_w
@@ -345,13 +404,13 @@ func _update_safe_area() -> void:
 	var compact_inv_row := (boss_left_x - insets.position.x) < 168.0
 	if _inventory_panel:
 		_inventory_panel.position = Vector2(insets.position.x, insets.position.y + (86.0 if compact_inv_row else 48.0))
+	_position_reward_panel(vp_size, insets, compact_inv_row)
 	if _esperanza_container:
 		var esp_w := minf(260.0, avail_w * 0.56)
 		var esp_y := insets.position.y + (118.0 if compact_inv_row else 86.0)
 		_esperanza_container.position = Vector2(vp_size.x * 0.5 - esp_w * 0.5, esp_y)
 		_esperanza_container.size = Vector2(esp_w, 26.0)
 
-	# 4. Texto de controles / pie de pantalla: respetar muescas laterales y barra de gestos inferior
 	if controls_label:
 		var bottom_inset := maxf(6.0, insets.size.y)
 		controls_label.offset_left = insets.position.x + 10.0
@@ -372,7 +431,6 @@ func _update_safe_area() -> void:
 			ctrl_sb.content_margin_bottom = 3
 			controls_label.add_theme_stylebox_override("normal", ctrl_sb)
 
-	# 5. Escala segura para modales en pantallas compactas o con notches amplios
 	var modal_s := minf(1.0, minf((avail_w - 16.0) / 540.0, (avail_h - 16.0) / 330.0))
 	_modal_safe_scale = Vector2(maxf(0.68, modal_s), maxf(0.68, modal_s))
 	for panel in [pause_panel, game_over_panel]:
@@ -439,7 +497,6 @@ func _refresh_controls_footer(avail_w: float = -1.0) -> void:
 				controls_label.add_theme_font_size_override("font_size", 10)
 				controls_label.text = "WASD: mover · Espacio: virtud · E: pulso · Q: ítem · Esc: pausa"
 
-## Adapta los textos de los botones modales e instrucciones según plataforma/táctil
 func _adapt_for_touch() -> void:
 	if _adapted_touch:
 		return
@@ -503,6 +560,8 @@ func set_paused(paused: bool) -> void:
 			mobile_controls.deactivate()
 		_show_panel(pause_panel, btn_resume)
 	else:
+		if pause_panel:
+			pause_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hide_panel(pause_panel)
 		if mobile_controls:
 			mobile_controls.activate()
@@ -531,7 +590,12 @@ func _refresh_pause_gender_subtitle() -> void:
 		return
 	var gs = get_node_or_null("/root/GameSettings") if is_inside_tree() else null
 	var is_fem := gs != null and int(gs.get("selected_character")) == 1
-	sub_lbl.text = "Respira hondo, campeona escolar." if is_fem else "Respira hondo, campeón escolar."
+	if sub_lbl:
+		sub_lbl.text = "Respira hondo, campeona escolar." if is_fem else "Respira hondo, campeón escolar."
+	if runner_icon:
+		runner_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		runner_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		runner_icon.texture = load("res://assets/characters/Femenino/idle.png") if is_fem else load("res://assets/characters/Masculino/idle.png")
 
 func set_difficulty_text(diff_name: String) -> void:
 	_ensure_nodes()
@@ -569,9 +633,15 @@ func reset_state() -> void:
 	_ensure_nodes()
 	is_game_finished = false
 	is_paused = false
+	var gs = get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+	if gs:
+		if gs.has_method("release_pause"):
+			gs.release_pause(&"hud")
+		if gs.has_method("duck_music"):
+			gs.duck_music(false)
 	_shown_hp = -1
 	_target_progress = 0.0
-	for tw in [_overlay_tween, _intro_tween, _controls_tween, _boss_bar_tween, _boss_subtitle_tween]:
+	for tw in [_overlay_tween, _intro_tween, _controls_tween, _boss_bar_tween, _boss_subtitle_tween, _hp_bar_tween]:
 		if tw and tw.is_valid():
 			tw.kill()
 	for panel in [pause_panel, game_over_panel]:
@@ -586,6 +656,7 @@ func reset_state() -> void:
 	if boss_bar_container:
 		boss_bar_container.visible = false
 	update_esperanza_bar(0.0)
+	clear_reward_status()
 	if quota_label:
 		quota_label.text = ""
 	if mobile_controls:
@@ -658,10 +729,127 @@ func _ensure_inventory_ui() -> void:
 		vbox.add_child(_esperanza_bar)
 		add_child(_esperanza_container)
 
+func _ensure_reward_ui() -> void:
+	if _reward_panel != null and is_instance_valid(_reward_panel):
+		return
+	_reward_panel = PanelContainer.new()
+	_reward_panel.name = "RewardStatusPanel"
+	_reward_panel.visible = false
+	_reward_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_stylebox = StyleBoxFlat.new()
+	_reward_stylebox.bg_color = Color(0.07, 0.09, 0.14, 0.90)
+	_reward_stylebox.border_color = Color(1.0, 0.88, 0.30, 0.92)
+	_reward_stylebox.set_border_width_all(2)
+	_reward_stylebox.corner_detail = 1
+	_reward_stylebox.anti_aliasing = false
+	_reward_stylebox.content_margin_left = 7
+	_reward_stylebox.content_margin_right = 8
+	_reward_stylebox.content_margin_top = 3
+	_reward_stylebox.content_margin_bottom = 3
+	_reward_panel.add_theme_stylebox_override("panel", _reward_stylebox)
+
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 6)
+	_reward_panel.add_child(hbox)
+
+	_reward_badge = ColorRect.new()
+	_reward_badge.custom_minimum_size = Vector2(10, 10)
+	_reward_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_reward_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_badge.color = Color(1.0, 0.88, 0.30)
+	hbox.add_child(_reward_badge)
+
+	_reward_label = Label.new()
+	_reward_label.name = "RewardStatusLabel"
+	_reward_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_label.add_theme_font_size_override("font_size", 11)
+	_reward_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.78))
+	_reward_label.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.08, 1.0))
+	_reward_label.add_theme_constant_override("outline_size", 3)
+	hbox.add_child(_reward_label)
+	add_child(_reward_panel)
+
+func _position_reward_panel(vp_size: Vector2 = Vector2.ZERO, insets: Rect2 = Rect2(), compact_row_override: int = -1) -> void:
+	if _reward_panel == null or not is_instance_valid(_reward_panel):
+		return
+	var sz := vp_size
+	var ins := insets
+	if sz.x <= 1.0 or sz.y <= 1.0:
+		if is_inside_tree() and get_viewport():
+			sz = get_viewport().get_visible_rect().size
+			ins = MobileControls.get_safe_insets_for_viewport(get_viewport(), 6.0)
+		else:
+			sz = Vector2(800.0, 450.0)
+			ins = Rect2(6.0, 6.0, 6.0, 6.0)
+	var avail_w := maxf(260.0, sz.x - ins.position.x - ins.size.x)
+	var boss_half_w := minf(170.0, avail_w * 0.46)
+	var compact_row := ((sz.x * 0.5 - boss_half_w) - ins.position.x) < 168.0
+	if compact_row_override >= 0:
+		compact_row = compact_row_override == 1
+	var min_sz := _reward_panel.get_combined_minimum_size()
+	var panel_w := maxf(min_sz.x, 120.0)
+	var pos_x := maxf(ins.position.x, sz.x - ins.size.x - panel_w)
+	var pos_y := ins.position.y + (86.0 if compact_row else 48.0)
+	_reward_panel.position = Vector2(pos_x, pos_y)
+	_reward_panel.size = Vector2(panel_w, maxf(min_sz.y, 24.0))
+
+func show_reward_status(label_text: String, accent_color: Color = Color(1.0, 0.88, 0.30), duration: float = 0.0, show_countdown: bool = false, clear_on_boss: bool = false) -> void:
+	_ensure_nodes()
+	_ensure_reward_ui()
+	var clean := label_text.strip_edges()
+	if clean.is_empty():
+		clear_reward_status()
+		return
+	_reward_active = true
+	_reward_base_text = clean
+	_reward_duration = maxf(0.0, duration)
+	_reward_time_left = _reward_duration
+	_reward_show_countdown = show_countdown and _reward_duration > 0.0
+	_reward_clear_on_boss = clear_on_boss
+	if _reward_stylebox:
+		_reward_stylebox.border_color = accent_color
+	if _reward_badge:
+		_reward_badge.color = accent_color
+	if _reward_label:
+		if _reward_show_countdown:
+			_reward_label.text = "★ %s (%.1fs)" % [_reward_base_text, _reward_time_left]
+		else:
+			_reward_label.text = "★ %s" % _reward_base_text
+		_reward_label.add_theme_color_override("font_color", accent_color.lerp(Color.WHITE, 0.45))
+	if _reward_panel:
+		_reward_panel.visible = _gameplay_ui_visible
+		_position_reward_panel()
+
+func clear_reward_status() -> void:
+	_reward_active = false
+	_reward_base_text = ""
+	_reward_duration = 0.0
+	_reward_time_left = 0.0
+	_reward_show_countdown = false
+	_reward_clear_on_boss = false
+	if _reward_panel and is_instance_valid(_reward_panel):
+		_reward_panel.visible = false
+
+func get_active_reward_text() -> String:
+	if _reward_active and _reward_label and is_instance_valid(_reward_label):
+		return _reward_label.text
+	return ""
+
 func set_gameplay_ui_visible(visible_flag: bool) -> void:
 	_ensure_nodes()
+	_gameplay_ui_visible = visible_flag
+	var top_panel := get_node_or_null("%TopPanel") as Control
+	if top_panel:
+		top_panel.visible = visible_flag
+	if btn_pause_hud:
+		btn_pause_hud.visible = visible_flag
+	if controls_label:
+		controls_label.visible = visible_flag
 	if _inventory_panel:
 		_inventory_panel.visible = visible_flag
+	if _reward_panel:
+		_reward_panel.visible = visible_flag and _reward_active
 	if _esperanza_container and not visible_flag:
 		_esperanza_container.visible = false
 
@@ -743,6 +931,8 @@ func set_boss_defeated(needs_classroom: bool = false) -> void:
 
 func show_boss_bar(boss_name: String, current_hp: int, max_hp: int) -> void:
 	_ensure_nodes()
+	if _reward_active and _reward_clear_on_boss:
+		clear_reward_status()
 	if _boss_bar_tween and _boss_bar_tween.is_valid():
 		_boss_bar_tween.kill()
 	if boss_bar_container:
@@ -752,7 +942,7 @@ func show_boss_bar(boss_name: String, current_hp: int, max_hp: int) -> void:
 		_boss_bar_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_boss_bar_tween.tween_property(boss_bar_container, "modulate:a", 1.0, 0.3)
 	if boss_name_label:
-		boss_name_label.text = "Calma · %s" % boss_name
+		boss_name_label.text = "Armonía · %s" % boss_name
 	update_boss_bar(current_hp, max_hp)
 
 func update_boss_bar(current_hp: int, max_hp: int) -> void:
@@ -824,42 +1014,78 @@ func hide_boss_bar(immediate: bool = false) -> void:
 		_boss_bar_tween = create_tween()
 		_boss_bar_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_boss_bar_tween.tween_property(boss_bar_container, "modulate:a", 0.0, 0.3)
-		_boss_bar_tween.tween_callback(func(): boss_bar_container.visible = false)
+		_boss_bar_tween.tween_callback(func():
+			if is_instance_valid(boss_bar_container):
+				boss_bar_container.visible = false
+		)
 
-## Reutiliza los nodos de corazones (antes se destruían y creaban en cada golpe)
-## y anima los que cambian.
 func update_hearts(current: int, max_hp: int) -> void:
 	_ensure_nodes()
 	if hearts_container == null:
 		return
 	if _hearts.size() != max_hp:
+		for tw in _heart_scale_tweens.values():
+			if tw and tw.is_valid():
+				tw.kill()
+		for tw in _heart_rot_tweens.values():
+			if tw and tw.is_valid():
+				tw.kill()
+		_heart_scale_tweens.clear()
+		_heart_rot_tweens.clear()
 		for child in hearts_container.get_children():
 			hearts_container.remove_child(child)
 			child.queue_free()
 		_hearts.clear()
 		for i in range(max_hp):
-			var tr := TextureRect.new()
-			tr.custom_minimum_size = Vector2(22, 22)
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.pivot_offset = Vector2(11, 11)
-			hearts_container.add_child(tr)
-			_hearts.append(tr)
+			var h_rect := TextureRect.new()
+			h_rect.custom_minimum_size = Vector2(20, 20)
+			h_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			h_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			h_rect.pivot_offset = Vector2(10, 10)
+			hearts_container.add_child(h_rect)
+			_hearts.append(h_rect)
 
 	for i in range(max_hp):
 		_hearts[i].texture = HEART_FULL if i < current else HEART_EMPTY
+
+	var safe_max := maxi(1, max_hp)
+	var safe_cur := clampi(current, 0, safe_max)
+	if hp_bar:
+		hp_bar.max_value = float(safe_max)
+		hp_bar.value = float(safe_cur)
+	if hp_value_label:
+		hp_value_label.text = "%d/%d" % [safe_cur, safe_max]
+		var gs_hp = get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+		var base_max := int(gs_hp.get_param("max_health")) if (gs_hp and gs_hp.has_method("get_param")) else safe_max
+		if safe_cur <= 1:
+			hp_value_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42))
+		elif safe_max > base_max and safe_cur > base_max:
+			hp_value_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.32))
+		else:
+			hp_value_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.70))
 
 	if _shown_hp >= 0:
 		if current < _shown_hp:
 			for i in range(maxi(current, 0), mini(_shown_hp, max_hp)):
 				_animate_heart_lost(_hearts[i])
-			# Todos los corazones tiemblan un poco
 			for i in range(max_hp):
 				_wobble(_hearts[i])
+			_animate_hp_bar_feedback(false)
 		elif current > _shown_hp:
 			for i in range(_shown_hp, mini(current, max_hp)):
 				_pop(_hearts[i], 1.5)
+			_animate_hp_bar_feedback(true)
 	_shown_hp = current
+
+func _animate_hp_bar_feedback(is_heal: bool) -> void:
+	if hp_bar_group == null or not is_instance_valid(hp_bar_group):
+		return
+	if _hp_bar_tween and _hp_bar_tween.is_valid():
+		_hp_bar_tween.kill()
+	hp_bar_group.modulate = Color(1.15, 1.35, 1.0) if is_heal else Color(1.8, 0.72, 0.72)
+	_hp_bar_tween = create_tween()
+	_hp_bar_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_hp_bar_tween.tween_property(hp_bar_group, "modulate", Color.WHITE, 0.28)
 
 func _animate_heart_lost(heart: TextureRect) -> void:
 	var prev_tw: Tween = _heart_scale_tweens.get(heart)
@@ -894,8 +1120,8 @@ func _pop(node: Control, amount: float = 1.3) -> void:
 
 func update_progress(current_x: float, max_x: float) -> void:
 	_target_progress = clampf((current_x / max_x) * 100.0, 0.0, 100.0)
+	_sync_runner_icon()
 
-## Cartel de inicio de nivel y desvanecimiento de las instrucciones.
 func show_intro(level_title: String, diff_name: String = "") -> void:
 	_ensure_nodes()
 	if intro_banner == null:
@@ -936,7 +1162,6 @@ func show_intro(level_title: String, diff_name: String = "") -> void:
 		_controls_tween.tween_interval(6.0)
 		_controls_tween.tween_property(controls_label, "modulate:a", 0.0, 1.0)
 
-## Cartel de nivel superado
 func show_level_complete(level_name: String) -> void:
 	_ensure_nodes()
 	if intro_banner == null:
@@ -962,7 +1187,6 @@ func show_level_complete(level_name: String) -> void:
 	_intro_tween.tween_property(intro_banner, "modulate:a", 0.0, 0.3)
 	_intro_tween.chain().tween_callback(intro_banner.hide)
 
-## `stats` = { "defeated": int, "progress": float }
 func show_game_over(stats: Dictionary = {}) -> void:
 	if is_game_finished:
 		return
@@ -975,10 +1199,10 @@ func show_game_over(stats: Dictionary = {}) -> void:
 		stats.get("defeated", 0), int(stats.get("progress", _target_progress))]
 	_show_panel(game_over_panel, btn_retry)
 
-## Muestra un panel con fondo oscurecido, "pop" de escala y entrada escalonada de su contenido.
 func _show_panel(panel: Control, focus_button: Button = null) -> void:
 	_fade_overlay(true)
 	_kill_panel_tween(panel)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.visible = true
 	panel.pivot_offset = panel.size * 0.5
 	panel.scale = _modal_safe_scale
@@ -990,7 +1214,6 @@ func _show_panel(panel: Control, focus_button: Button = null) -> void:
 	tw.tween_property(panel, "modulate:a", 1.0, 0.16).from(0.0)
 	_panel_tweens[panel] = tw
 
-	# Contenido con entrada suave pero visible de inmediato
 	var box := panel.get_child(0)
 	var i := 0
 	for child in box.get_children():
@@ -1005,6 +1228,8 @@ func _show_panel(panel: Control, focus_button: Button = null) -> void:
 func _hide_panel(panel: Control) -> void:
 	_fade_overlay(false)
 	_kill_panel_tween(panel)
+	if panel:
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.pivot_offset = panel.size * 0.5
 	var tw := panel.create_tween().set_parallel(true)
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -1018,12 +1243,12 @@ func _kill_panel_tween(panel: Control) -> void:
 	if old and old.is_valid():
 		old.kill()
 
-func _fade_overlay(show: bool) -> void:
+func _fade_overlay(should_show: bool) -> void:
 	if _overlay_tween and _overlay_tween.is_valid():
 		_overlay_tween.kill()
 	_overlay_tween = create_tween()
 	_overlay_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	if show:
+	if should_show:
 		if not overlay.visible:
 			overlay.color.a = 0.0
 			overlay.visible = true

@@ -1,9 +1,6 @@
 extends Area2D
 class_name Projectile
 
-## Proyectil de valores disparado en perspectiva 3/4.
-## Neutraliza antivalores, alegra a compañeros tristes o daña al héroe si es hostil.
-
 @export var speed: float = 520.0
 @export var lifetime: float = 1.1
 @export var is_enemy_projectile: bool = false
@@ -30,6 +27,7 @@ const FALLBACK_CORE_OFFSET := Vector2(0.0, -10.0)
 const FALLBACK_CORE_RADIUS_SQ := 30.25
 
 static var _tex_used_extent_cache: Dictionary = {}
+static var _poly_buf: PackedVector2Array = PackedVector2Array()
 
 var direction: Variant = Vector2.RIGHT
 var _dir_vec: Vector2 = Vector2.RIGHT
@@ -42,18 +40,65 @@ var _custom_draw_active: bool = false
 var _draw_pop_scale: float = 1.0
 var _base_modulate_alpha: float = 1.0
 var shared_hit_registry: Dictionary = {}
-var _fx: Node = null
+var _pool_owner: Node = null
+var _initialized: bool = false
+var _pop_tween: Tween = null
 
 @onready var sprite: Sprite2D = $Sprite2D
 
-func _get_fx() -> Node:
-	if _fx == null or not is_instance_valid(_fx):
-		_fx = get_node_or_null("/root/Fx") if is_inside_tree() else null
-	return _fx
+func reset_for_pool() -> void:
+	speed = 520.0
+	lifetime = 1.1
+	is_enemy_projectile = false
+	is_ally_projectile = false
+	curve_speed = 0.0
+	is_homing = false
+	homing_strength = 3.2
+	homing_target = null
+	bounces_left = 0
+	pierce_left = 0
+	wave_amp = 0.0
+	wave_freq = 0.0
+	boost_on_bounce = 1.0
+	mark_target = false
+	custom_texture = null
+	custom_visual_size = 24.0
+	visual_style = &""
+	apply_slow_on_hit = 0.0
+	clear_enemy_bullets_radius = 0.0
+	spin_speed = 12.0
+	direction = Vector2.RIGHT
+	_dir_vec = Vector2.RIGHT
+	_time = 0.0
+	_clear_scan_timer = 0.05
+	_done = false
+	_has_grazed = false
+	_grazing_body = null
+	_custom_draw_active = false
+	_draw_pop_scale = 1.0
+	_base_modulate_alpha = 1.0
+	shared_hit_registry = {}
+	modulate = Color.WHITE
+	scale = Vector2.ONE
+	rotation = 0.0
+	if _pop_tween and _pop_tween.is_valid():
+		_pop_tween.kill()
+	_pop_tween = null
+	if sprite:
+		sprite.rotation = 0.0
+		sprite.scale = Vector2.ONE
+		sprite.visible = true
+
+func _enter_tree() -> void:
+	if _initialized:
+		_activate()
 
 func _exit_tree() -> void:
 	shared_hit_registry = {}
 	_grazing_body = null
+	if _pop_tween and _pop_tween.is_valid():
+		_pop_tween.kill()
+	_pop_tween = null
 
 func _get_texture_visible_extent(tex: Texture2D) -> float:
 	if tex == null:
@@ -81,9 +126,23 @@ func set_direction(new_dir: Vector2) -> void:
 		rotation = 0.0
 
 func _ready() -> void:
-	_fx = _get_fx()
-	area_entered.connect(_on_area_entered, CONNECT_DEFERRED)
-	body_entered.connect(_on_body_entered, CONNECT_DEFERRED)
+	_initialized = true
+	area_entered.connect(_on_area_entered)
+	body_entered.connect(_on_body_entered)
+	_activate()
+
+func _activate() -> void:
+	_done = false
+	_time = 0.0
+	_clear_scan_timer = 0.05
+	_has_grazed = false
+	_grazing_body = null
+	_custom_draw_active = false
+	_draw_pop_scale = 1.0
+	visible = true
+	set_physics_process(true)
+	set_deferred("monitoring", true)
+	set_deferred("monitorable", true)
 
 	if is_enemy_projectile or is_in_group("enemy_projectiles"):
 		is_enemy_projectile = true
@@ -93,6 +152,7 @@ func _ready() -> void:
 		collision_layer = 8
 		collision_mask = 3
 		remove_from_group("player_attack")
+		remove_from_group("ally_attack")
 		if not is_in_group("enemy_projectiles"):
 			add_to_group("enemy_projectiles")
 	elif is_ally_projectile:
@@ -100,6 +160,7 @@ func _ready() -> void:
 		collision_layer = 4
 		collision_mask = 9
 		remove_from_group("player_attack")
+		remove_from_group("enemy_projectiles")
 		if not is_in_group("ally_attack"):
 			add_to_group("ally_attack")
 		var trail := get_node_or_null("Trail") as CPUParticles2D
@@ -110,6 +171,8 @@ func _ready() -> void:
 		z_index = 25
 		collision_layer = 4
 		collision_mask = 41
+		remove_from_group("enemy_projectiles")
+		remove_from_group("ally_attack")
 		if not is_in_group("player_attack"):
 			add_to_group("player_attack")
 
@@ -125,6 +188,7 @@ func _ready() -> void:
 	rotation = _dir_vec.angle()
 	if sprite:
 		sprite.flip_h = false
+		sprite.rotation = 0.0
 
 	if custom_texture != null and sprite != null:
 		sprite.visible = true
@@ -137,17 +201,39 @@ func _ready() -> void:
 		if sprite:
 			sprite.visible = false
 		queue_redraw()
+	elif sprite:
+		sprite.visible = true
 
+	if _pop_tween and _pop_tween.is_valid():
+		_pop_tween.kill()
 	if sprite and sprite.visible:
 		var target_scale := sprite.scale
 		sprite.scale = target_scale * 0.45
-		create_tween().tween_property(sprite, "scale", target_scale, 0.08)
+		_pop_tween = create_tween()
+		_pop_tween.tween_property(sprite, "scale", target_scale, 0.08)
 	elif _custom_draw_active:
 		_draw_pop_scale = 0.65
-		create_tween().tween_method(func(v: float) -> void:
+		_pop_tween = create_tween()
+		_pop_tween.tween_method(func(v: float) -> void:
 			_draw_pop_scale = v
 			queue_redraw()
 		, 0.65, 1.0, 0.07)
+
+func _retire() -> void:
+	if _done:
+		return
+	_done = true
+	visible = false
+	set_physics_process(false)
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	remove_from_group("enemy_projectiles")
+	remove_from_group("player_attack")
+	remove_from_group("ally_attack")
+	if _pool_owner != null and is_instance_valid(_pool_owner) and _pool_owner.has_method("recycle_projectile"):
+		_pool_owner.recycle_projectile(self)
+	else:
+		queue_free()
 
 func _draw() -> void:
 	if not _custom_draw_active:
@@ -157,21 +243,32 @@ func _draw() -> void:
 		&"pulso_guinda":
 			var guinda := Color(0.62, 0.12, 0.28)
 			var gold := Color(1.0, 0.90, 0.42)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(12, 0), Vector2(4, -4), Vector2(0, -12), Vector2(-4, -4),
-				Vector2(-12, 0), Vector2(-4, 4), Vector2(0, 12), Vector2(4, 4)
-			]), gold)
+			_poly_buf.resize(8)
+			_poly_buf[0] = Vector2(12, 0)
+			_poly_buf[1] = Vector2(4, -4)
+			_poly_buf[2] = Vector2(0, -12)
+			_poly_buf[3] = Vector2(-4, -4)
+			_poly_buf[4] = Vector2(-12, 0)
+			_poly_buf[5] = Vector2(-4, 4)
+			_poly_buf[6] = Vector2(0, 12)
+			_poly_buf[7] = Vector2(4, 4)
+			draw_colored_polygon(_poly_buf, gold)
 			draw_circle(Vector2.ZERO, 5.2, guinda)
 			draw_circle(Vector2(2.2, 0), 2.2, Color.WHITE)
 		&"destello_guinda":
 			var cian := Color(0.32, 0.92, 1.0)
 			var gold := Color(1.0, 0.86, 0.34)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(12, 0), Vector2(-1, -10), Vector2(-8, 0), Vector2(-1, 10)
-			]), gold)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(7, 0), Vector2(-4, -6.5), Vector2(-12, 0), Vector2(-4, 6.5)
-			]), cian)
+			_poly_buf.resize(4)
+			_poly_buf[0] = Vector2(12, 0)
+			_poly_buf[1] = Vector2(-1, -10)
+			_poly_buf[2] = Vector2(-8, 0)
+			_poly_buf[3] = Vector2(-1, 10)
+			draw_colored_polygon(_poly_buf, gold)
+			_poly_buf[0] = Vector2(7, 0)
+			_poly_buf[1] = Vector2(-4, -6.5)
+			_poly_buf[2] = Vector2(-12, 0)
+			_poly_buf[3] = Vector2(-4, 6.5)
+			draw_colored_polygon(_poly_buf, cian)
 			draw_circle(Vector2(3, 0), 2.5, Color.WHITE)
 		&"triple_reaccion":
 			var mint := Color(0.35, 0.96, 0.60)
@@ -200,15 +297,22 @@ func _draw() -> void:
 		&"turno_abierto", _:
 			var violet := Color(0.82, 0.54, 1.0)
 			var gold := Color(1.0, 0.90, 0.36)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(12, 0), Vector2(0, -10), Vector2(-12, 0), Vector2(0, 10)
-			]), violet)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(6.5, 0), Vector2(0, -5.5), Vector2(-6.5, 0), Vector2(0, 5.5)
-			]), gold)
+			_poly_buf.resize(4)
+			_poly_buf[0] = Vector2(12, 0)
+			_poly_buf[1] = Vector2(0, -10)
+			_poly_buf[2] = Vector2(-12, 0)
+			_poly_buf[3] = Vector2(0, 10)
+			draw_colored_polygon(_poly_buf, violet)
+			_poly_buf[0] = Vector2(6.5, 0)
+			_poly_buf[1] = Vector2(0, -5.5)
+			_poly_buf[2] = Vector2(-6.5, 0)
+			_poly_buf[3] = Vector2(0, 5.5)
+			draw_colored_polygon(_poly_buf, gold)
 			draw_circle(Vector2.ZERO, 2.0, Color.WHITE)
 
 func _physics_process(delta: float) -> void:
+	if _done:
+		return
 	if is_homing and homing_target != null and is_instance_valid(homing_target):
 		var target_pos: Vector2 = homing_target.global_position
 		if homing_target.has_method("get_core_position"):
@@ -235,26 +339,29 @@ func _physics_process(delta: float) -> void:
 		sprite.rotation += spin_speed * delta
 	_time += delta
 
-	if not is_enemy_projectile and clear_enemy_bullets_radius > 0.0 and is_inside_tree() and get_tree():
+	if not is_enemy_projectile and clear_enemy_bullets_radius > 0.0 and is_inside_tree():
 		_clear_scan_timer += delta
 		if _clear_scan_timer >= 0.05:
 			_clear_scan_timer = 0.0
 			var clr_r_sq := clear_enemy_bullets_radius * clear_enemy_bullets_radius
-			for ep in get_tree().get_nodes_in_group("enemy_projectiles"):
-				if ep != self and ep is Node2D and is_instance_valid(ep):
+			var enemy_shots: Array = _pool_owner.get_cached_enemy_projectiles() if (_pool_owner != null and is_instance_valid(_pool_owner) and _pool_owner.has_method("get_cached_enemy_projectiles")) else get_tree().get_nodes_in_group("enemy_projectiles")
+			for ep in enemy_shots:
+				if ep != self and ep is Node2D and is_instance_valid(ep) and not bool(ep.get("_done")):
 					if global_position.distance_squared_to((ep as Node2D).global_position) <= clr_r_sq:
-						ep.queue_free()
+						if ep.has_method("_retire"):
+							ep._retire()
+						else:
+							ep.queue_free()
 
 	if _grazing_body != null and is_instance_valid(_grazing_body):
 		var core_pos: Vector2 = _grazing_body.get_core_position() if _grazing_body.has_method("get_core_position") else (_grazing_body.global_position + FALLBACK_CORE_OFFSET)
 		var core_r_sq: float = _grazing_body.get_core_radius_sq() if _grazing_body.has_method("get_core_radius_sq") else FALLBACK_CORE_RADIUS_SQ
 		var closest_pt: Vector2 = Geometry2D.get_closest_point_to_segment(core_pos, prev_pos, global_position)
 		if core_pos.distance_squared_to(closest_pt) <= core_r_sq:
-			_done = true
 			_spawn_impact_fx(Color(1.0, 0.35, 0.45), 10, 140.0)
 			if _grazing_body.has_method("take_damage"):
 				_grazing_body.take_damage(1, global_position)
-			queue_free()
+			_retire()
 			return
 		elif global_position.distance_squared_to(core_pos) > 784.0:
 			_grazing_body = null
@@ -263,7 +370,7 @@ func _physics_process(delta: float) -> void:
 		var fade := clampf(1.0 - (_time - lifetime * 0.75) / (lifetime * 0.25), 0.0, 1.0)
 		modulate.a = _base_modulate_alpha * fade
 	if _time >= lifetime:
-		queue_free()
+		_retire()
 
 func _bounce_off_wall() -> bool:
 	if bounces_left <= 0:
@@ -304,18 +411,13 @@ func _handle_virtue_hit_target(target: Node) -> void:
 	if pierce_left > 0:
 		pierce_left -= 1
 		return
-	_done = true
-	queue_free()
+	_retire()
 
 func _spawn_impact_fx(col: Color = Color(1.0, 0.92, 0.5), count: int = 8, vel: float = 120.0) -> void:
-	var fx := _get_fx()
-	if fx and get_parent():
-		fx.burst(get_parent(), global_position, col, count, vel)
-
-func _spawn_graze_fx() -> void:
-	var fx := _get_fx()
-	if fx and get_parent():
-		fx.burst(get_parent(), global_position, Color(0.4, 0.9, 1.0, 0.8), 4, 60.0)
+	if get_parent() and is_inside_tree():
+		var fx := get_node_or_null("/root/Fx")
+		if fx:
+			fx.burst(get_parent(), global_position, col, count, vel)
 
 func _on_body_entered(body: Node2D) -> void:
 	if _done or not is_instance_valid(body):
@@ -329,11 +431,10 @@ func _on_body_entered(body: Node2D) -> void:
 			var core_r_sq: float = body.get_core_radius_sq() if body.has_method("get_core_radius_sq") else FALLBACK_CORE_RADIUS_SQ
 			var dist_sq: float = global_position.distance_squared_to(core_pos)
 			if dist_sq <= core_r_sq:
-				_done = true
 				_spawn_impact_fx(Color(1.0, 0.35, 0.45), 10, 140.0)
 				if body.has_method("take_damage"):
 					body.take_damage(1, global_position)
-				queue_free()
+				_retire()
 				return
 			else:
 				_grazing_body = body
@@ -345,18 +446,16 @@ func _on_body_entered(body: Node2D) -> void:
 		if body is StaticBody2D or body.is_in_group("obstacles") or (body.collision_layer & 1) != 0:
 			if _bounce_off_wall():
 				return
-			_done = true
 			_spawn_impact_fx(Color(0.85, 0.88, 0.95), 6, 90.0)
-			queue_free()
+			_retire()
 			return
 		return
 
 	if not is_ally_projectile and body.is_in_group("students"):
 		if body.has_method("is_sad") and body.is_sad():
-			_done = true
 			body.cheer_up()
 			_spawn_impact_fx(Color(1.0, 0.92, 0.45), 12, 110.0)
-			queue_free()
+			_retire()
 			return
 		else:
 			return
@@ -372,9 +471,8 @@ func _on_body_entered(body: Node2D) -> void:
 				return
 		if _bounce_off_wall():
 			return
-		_done = true
 		_spawn_impact_fx(Color(0.85, 0.88, 0.95), 6, 90.0)
-		queue_free()
+		_retire()
 		return
 
 func _on_area_entered(area: Area2D) -> void:

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const LevelManager := preload("res://scripts/level_manager.gd")
+const LevelManagerScript := preload("res://scripts/level_manager.gd")
 const GameSettingsScript := preload("res://scripts/game_settings.gd")
 const SceneTransitionScript := preload("res://scripts/scene_transition.gd")
 const FxScript := preload("res://scripts/fx.gd")
@@ -56,10 +56,10 @@ func _init() -> void:
 		assert(level_inst.obstacles.get_child_count() == lvl["obstacles"].size(), "Conteo de obstáculos incorrecto en %s" % lvl["id"])
 
 		# Verificar que ni el spawn del jugador ni la meta colisionan dentro de un obstáculo sólido
-		var p_pos: Vector2 = level_inst.player.position
+		var spawn_pos: Vector2 = level_inst.player.position
 		var g_pos: Vector2 = level_inst.goal.position
 		for obs_rect: Rect2 in lvl["obstacles"]:
-			assert(not obs_rect.has_point(p_pos), "Spawn del jugador (%s) está dentro del obstáculo %s en %s" % [str(p_pos), str(obs_rect), lvl["id"]])
+			assert(not obs_rect.has_point(spawn_pos), "Spawn del jugador (%s) está dentro del obstáculo %s en %s" % [str(spawn_pos), str(obs_rect), lvl["id"]])
 			assert(not obs_rect.has_point(g_pos), "Meta (%s) está dentro del obstáculo %s en %s" % [str(g_pos), str(obs_rect), lvl["id"]])
 
 		print("      OK -> Mapa: %dx%d px (%.1fx%.1f m) | Obstáculos: %d | Enemigos: %d" % [
@@ -496,7 +496,7 @@ func _init() -> void:
 	var main_view_node: Control = menu_inst.get_node_or_null("%MainView")
 	var char_view_node: Control = menu_inst.get_node_or_null("%CharSelectView")
 	var btn_play_node: Button = menu_inst.get_node_or_null("%BtnPlay")
-	var btn_confirm_node: Button = menu_inst.get_node_or_null("%BtnConfirmChar")
+	var _btn_confirm_node: Button = menu_inst.get_node_or_null("%BtnConfirmChar")
 	var btn_back_node: Button = menu_inst.get_node_or_null("%BtnBackToMenu")
 	var btn_p: Button = menu_inst.get_node_or_null("%BtnCharPantalon")
 	var btn_f: Button = menu_inst.get_node_or_null("%BtnCharFalda")
@@ -658,6 +658,7 @@ func _process(_delta: float) -> bool:
 		return true
 	_post_init_tests_done = true
 	var gs_node = root.get_node("GameSettings")
+	gs_node.set_selected_character(0)
 	var main_scene: PackedScene = load("res://scenes/main.tscn")
 
 	# 15. Verificar Escena Final de Ceremonia en la Cancha, Coordinador en el Podio, Discurso, Medalla e Himno
@@ -1349,9 +1350,9 @@ func _process(_delta: float) -> bool:
 		if anim_n == "enraged": trig_box[0] = true
 		elif anim_n == "critical": trig_box[1] = true
 	)
-	pct_boss.hit_by_attack(Vector2.ZERO, int(pct_boss.max_hp / 2))
+	pct_boss.hit_by_attack(Vector2.ZERO, int(pct_boss.max_hp * 0.5))
 	assert(trig_box[0] == true and pct_boss.active_hp_anim_state == "enraged", "Al 50%% de vida debe disparar animación porcentual enraged")
-	pct_boss.hit_by_attack(Vector2.ZERO, int(pct_boss.max_hp / 4))
+	pct_boss.hit_by_attack(Vector2.ZERO, int(pct_boss.max_hp * 0.25))
 	assert(trig_box[1] == true and pct_boss.active_hp_anim_state == "critical" and pct_boss.visual_crack_level >= 0.4, "Al 25%% de vida debe disparar animación critical y grietas")
 
 	# Enemigo Bullying en Difícil usa porcentaje (50% anim hurt_50)
@@ -1538,7 +1539,8 @@ func _process(_delta: float) -> bool:
 	cs_fs.free()
 
 	# 21.5 Carpeta de archivos innecesarios ignorada en .gitignore
-	assert(FileAccess.file_exists("res://_local_archive/.gdignore"), "_local_archive/.gdignore debe existir")
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://_local_archive")):
+		assert(FileAccess.file_exists("res://_local_archive/.gdignore"), "_local_archive/.gdignore debe existir")
 	assert("_local_archive/" in FileAccess.get_file_as_string("res://.gitignore"), ".gitignore debe ignorar _local_archive/")
 	print("  Bloque 21 (Jefes/Poderes únicos, Fondo escolar, Sin logos menú, Icono y Pantalla Completa) verificado.")
 
@@ -1552,7 +1554,7 @@ func _process(_delta: float) -> bool:
 	assert("GPL" in readme_txt, "README.md debe documentar la licencia GNU GPL v3.0")
 
 	# 22.2 Verificar adaptación de Modo Historia (StoryData y StoryCutscene) según género
-	var StoryDataRef := preload("res://scripts/story_data.gd")
+	var StoryDataRef = StoryData
 	gs_node.set_selected_character(0) # Masculino
 	var prol_m: Dictionary = StoryDataRef.get_prologue()
 	var epil_m: Dictionary = StoryDataRef.get_epilogue()
@@ -1801,6 +1803,7 @@ func _process(_delta: float) -> bool:
 
 	# 24. REBALANCEO DE PODER, DUELO UNDERTALE (2+ MIN), SOUNDTRACK Y CERO DUPLICADOS (Bloque 24)
 	# 24.1 Probabilidad de aturdimiento reducida >= 75%, inmunidad a cadena de stun y Esperanza calibrada
+	@warning_ignore("assert_always_true")
 	assert(Boss.TELEGRAPH_STUN_CHANCE <= 0.065, "La probabilidad de interrupción al telegrafiar debe reducirse >=75% (<= 0.0625)")
 	gs_node.difficulty = 2 # Difícil
 	var b24_boss: Boss = Boss.new()
@@ -2010,7 +2013,9 @@ func _process(_delta: float) -> bool:
 	assert(b25_e2.is_alerted, "alert_allies debe alertar una vez expirado el cooldown")
 
 	# 25.3 Constante compartida de micro-hitbox y curación desacoplada por contrato en Student
+	@warning_ignore("assert_always_true")
 	assert(is_equal_approx(Player.CORE_RADIUS_SQ, 30.25), "Player.CORE_RADIUS_SQ debe ser 30.25")
+	@warning_ignore("assert_always_true")
 	assert(is_equal_approx(Projectile.FALLBACK_CORE_RADIUS_SQ, Player.CORE_RADIUS_SQ), "FALLBACK_CORE_RADIUS_SQ en Projectile debe coincidir con Player.CORE_RADIUS_SQ")
 	var b25_st := Student.new()
 	b25_st.initial_state = Student.State.SAD
@@ -2023,6 +2028,7 @@ func _process(_delta: float) -> bool:
 
 	# 25.4 Modo test explícito, esquema de persistencia, debounce y saneamiento
 	assert(gs_node.is_test_mode == true, "GameSettings.is_test_mode debe estar activo en test_game.gd")
+	@warning_ignore("assert_always_true")
 	assert(GameSettingsScript.SETTINGS_SCHEMA_VERSION >= 2, "SETTINGS_SCHEMA_VERSION debe ser >= 2")
 	var b25_san := GameSettingsScript.sanitize_best_records({
 		"0": {"best_time": 42.5, "best_defeated": 10, "completions": 2},
@@ -2078,7 +2084,7 @@ func _process(_delta: float) -> bool:
 	for k in range(30):
 		var ek: Enemy = b25_e_scene.instantiate() as Enemy
 		ek.player = b25_p
-		ek.position = Vector2(200.0 + float(k % 6) * 40.0, 200.0 + float(k / 6) * 40.0)
+		ek.position = Vector2(200.0 + float(k % 6) * 40.0, 200.0 + float(floori(k / 6.0)) * 40.0)
 		b25_box.add_child(ek)
 		b25_swarm.append(ek)
 	Input.action_press("move_right", 1.0)
@@ -2485,6 +2491,303 @@ func _process(_delta: float) -> bool:
 		assert(slang_match == null, "Archivo %s contiene término editorial prohibido: %s" % [editorial_path, slang_match.get_string() if slang_match else ""])
 
 	print("  Bloque 28 (Disparos duales, 7 estilos aliados, multiplataforma e higiene editorial) verificado con éxito.")
+
+	# =========================================================================
+	# BLOQUE 29: VERIFICACIÓN INTEGRAL UNDERTALE INTERLUDES, INPUTS Y PERSISTENCIA
+	# =========================================================================
+	# 29.1 StoryData resuelve limpiamente y entrega prólogo, epílogo, 6 actos, 7 aliados y 6 jefes
+	assert(StoryData != null, "Clase global StoryData debe resolver sin errores de parseo")
+	var b29_prol: Dictionary = StoryData.get_prologue(0)
+	var b29_epil: Dictionary = StoryData.get_epilogue(1)
+	assert(b29_prol.has("dialogue_nodes") and (b29_prol["dialogue_nodes"] as Array).size() >= 4, "StoryData.get_prologue debe retornar nodos válidos")
+	assert(b29_epil.has("dialogue_nodes") and (b29_epil["dialogue_nodes"] as Array).size() >= 5, "StoryData.get_epilogue debe retornar nodos válidos")
+	for b29_act_id in range(1, 7):
+		var b29_act: Dictionary = StoryData.get_scenario_cutscene(b29_act_id)
+		assert(b29_act.has("dialogue_nodes") and (b29_act["dialogue_nodes"] as Array).size() >= 3, "StoryData Acto %d debe ser válido" % b29_act_id)
+		var b29_boss: Dictionary = StoryData.get_boss(b29_act_id)
+		assert(not b29_boss.is_empty() and b29_boss.has("name"), "StoryData Boss %d debe existir" % b29_act_id)
+	for b29_ally in ["mateo", "maria", "valeria", "fernanda", "diego", "sofia", "alejandro"]:
+		var b29_ch: Dictionary = StoryData.get_secondary_character(b29_ally)
+		assert(not b29_ch.is_empty() and b29_ch.has("state_afflicted") and b29_ch.has("state_redeemed"), "StoryData personaje %s debe ser completo" % b29_ally)
+
+	# 29.2 Los 3 modos de InterludeMinigame (caja Undertale, hitbox < sprite, reglas Azul/Naranja/Blanco/Verde, i-frames, shake, typewriter, win/loss/exit)
+	var im_scene: PackedScene = load("res://scenes/interlude_minigame.tscn")
+	assert(im_scene != null, "Debe cargar res://scenes/interlude_minigame.tscn")
+	for b29_kind in [InterludeMinigame.Kind.TERMO_RECESO, InterludeMinigame.Kind.APUNTES_VIENTO, InterludeMinigame.Kind.CHAT_GRUPO]:
+		var im_test: InterludeMinigame = im_scene.instantiate() as InterludeMinigame
+		root.add_child(im_test)
+		im_test.setup_interlude(b29_kind, ["Mateo", "Valeria"])
+		assert(im_test.process_mode == Node.PROCESS_MODE_ALWAYS, "InterludeMinigame debe operar con PROCESS_MODE_ALWAYS")
+
+		# Hitbox estrictamente menor que sprite visual
+		assert(im_test.get_soul_hitbox_radius() > 0.0 and im_test.get_soul_hitbox_radius() < im_test.get_soul_visual_size() * 0.5, "Hitbox del alma debe ser estrictamente menor al radio visual")
+
+		# Typewriter progresivo y avance con teclado / gamepad
+		assert(im_test.phase == InterludeMinigame.Phase.INTRO, "InterludeMinigame debe iniciar en Phase.INTRO")
+		assert(im_test.get_visible_dialogue_text().is_empty(), "Typewriter debe iniciar en 0 caracteres")
+		im_test._process(0.25)
+		var partial_len: int = im_test.get_visible_dialogue_text().length()
+		assert(partial_len > 0, "Typewriter debe revelar caracteres al avanzar _process")
+		# Primer Espacio completa la línea; segundo Espacio avanza a oleada o ACT_CHOICE
+		var ev_space := InputEventKey.new()
+		ev_space.pressed = true
+		ev_space.keycode = KEY_SPACE
+		im_test._input(ev_space)
+		assert(im_test.is_dialogue_complete(), "Pulsar Espacio debe completar la línea del typewriter")
+		var ev_joy_a := InputEventJoypadButton.new()
+		ev_joy_a.pressed = true
+		ev_joy_a.button_index = JOY_BUTTON_A
+		im_test._input(ev_joy_a)
+
+		if b29_kind == InterludeMinigame.Kind.CHAT_GRUPO:
+			assert(im_test.phase == InterludeMinigame.Phase.ACT_CHOICE, "CHAT_GRUPO debe pasar a Phase.ACT_CHOICE tras INTRO")
+			# Navegación de menú ACT con teclado (DOWN) y gamepad (DPAD_UP) + selección con JOY_BUTTON_A
+			var ev_down := InputEventKey.new()
+			ev_down.pressed = true
+			ev_down.keycode = KEY_DOWN
+			im_test._input(ev_down)
+			assert(im_test._chat_selected == 1, "KEY_DOWN debe mover cursor ACT a opción 1")
+			var ev_dpad_up := InputEventJoypadButton.new()
+			ev_dpad_up.pressed = true
+			ev_dpad_up.button_index = JOY_BUTTON_DPAD_UP
+			im_test._input(ev_dpad_up)
+			assert(im_test._chat_selected == 0, "JOY_BUTTON_DPAD_UP debe regresar cursor ACT a opción 0")
+			im_test._input(ev_joy_a)
+			assert(im_test.phase == InterludeMinigame.Phase.DIALOG, "Elegir opción ACT debe mostrar diálogo de reacción")
+			im_test.advance_dialogue()
+			im_test.advance_dialogue()
+		assert(im_test.phase == InterludeMinigame.Phase.WAVE, "Debe entrar en Phase.WAVE en modo %d" % b29_kind)
+
+		# Clamping estricto del alma dentro de la caja de batalla
+		var arena_box: Rect2 = im_test.get_arena_rect()
+		assert(arena_box.size.x >= 100.0 and arena_box.size.y >= 80.0, "La caja de batalla debe tener dimensiones válidas")
+		im_test._player_pos = Vector2(-9999.0, -9999.0)
+		im_test._clamp_soul_to_box()
+		assert(arena_box.has_point(im_test.get_soul_pos()), "Alma fuera por arriba/izquierda debe quedar contenida dentro de la caja")
+		im_test._player_pos = Vector2(9999.0, 9999.0)
+		im_test._clamp_soul_to_box()
+		assert(arena_box.has_point(im_test.get_soul_pos()), "Alma fuera por abajo/derecha debe quedar contenida dentro de la caja")
+
+		# Movimiento con InputMap sintético dentro de la caja
+		im_test._player_pos = arena_box.get_center()
+		var start_x: float = im_test.get_soul_pos().x
+		Input.action_press("move_right", 1.0)
+		im_test._process(0.04)
+		Input.action_release("move_right")
+		assert(im_test.get_soul_pos().x > start_x, "InputMap move_right debe desplazar el alma hacia la derecha")
+		assert(arena_box.has_point(im_test.get_soul_pos()), "Alma tras moverse debe permanecer dentro de la caja")
+
+		# Reglas de color Undertale (contractual + colisión real en _update_bullets)
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.WHITE, 0.0) == true, "Blanco daña quieto")
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.WHITE, 180.0) == true, "Blanco daña en movimiento")
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.CYAN, 0.0) == false, "Azul (Cian) NO debe dañar estando quieto")
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.CYAN, 150.0) == true, "Azul (Cian) debe dañar al moverse")
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.ORANGE, 150.0) == false, "Naranja NO debe dañar al moverse")
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.ORANGE, 0.0) == true, "Naranja debe dañar estando quieto")
+		assert(im_test.can_bullet_hurt_soul(InterludeMinigame.BulletColor.GREEN, 0.0) == false, "Verde nunca debe dañar")
+
+		# Colisión real en _update_bullets: azul quieto = seguro, naranja en movimiento = seguro, verde = cura + puntos, blanco = daño + i-frames + shake
+		im_test._bullets.clear()
+		im_test._telegraphs.clear()
+		im_test._invuln_timer = 0.0
+		im_test.hp = 16
+		im_test._player_pos = arena_box.get_center()
+		im_test._soul_speed = 0.0
+		im_test._add_circle_bullet(im_test._player_pos, Vector2.ZERO, 6.0, InterludeMinigame.BulletColor.CYAN, "orb")
+		im_test._update_bullets(0.016)
+		assert(im_test.hp == 16, "Proyectil AZUL en colisión real no debe dañar con velocidad 0")
+
+		im_test._bullets.clear()
+		im_test._soul_speed = 160.0
+		im_test._add_circle_bullet(im_test._player_pos, Vector2.ZERO, 6.0, InterludeMinigame.BulletColor.ORANGE, "orb")
+		im_test._update_bullets(0.016)
+		assert(im_test.hp == 16, "Proyectil NARANJA en colisión real no debe dañar con velocidad 160 px/s")
+
+		im_test._bullets.clear()
+		var score_before_green: int = im_test._score
+		im_test._add_circle_bullet(im_test._player_pos, Vector2.ZERO, 9.5, InterludeMinigame.BulletColor.GREEN, "orb")
+		im_test._update_bullets(0.016)
+		assert(im_test.hp == 18 and im_test._score > score_before_green, "Orbe VERDE debe sanar +2 HP y sumar puntos")
+
+		im_test._bullets.clear()
+		im_test._add_circle_bullet(im_test._player_pos, Vector2.ZERO, 6.0, InterludeMinigame.BulletColor.WHITE, "orb")
+		im_test._update_bullets(0.016)
+		assert(im_test.hp < 18, "Proyectil BLANCO debe restar HP al impactar")
+		assert(im_test.is_invulnerable() == true, "Recibir daño debe activar i-frames")
+		assert(im_test.get_shake_offset() != Vector2.ZERO, "Recibir daño debe activar screen shake autocontenido")
+		var hp_after_hit: int = im_test.hp
+		assert(im_test.apply_soul_damage(4) == false and im_test.hp == hp_after_hit, "Durante i-frames no debe aplicarse daño adicional")
+
+		# Verificar generación de telegrafiados y conversión a proyectiles durante la oleada
+		im_test._bullets.clear()
+		im_test._telegraphs.clear()
+		var saw_telegraph := false
+		for _wstep in range(32):
+			im_test._process(0.05)
+			if im_test.get_active_telegraphs().size() > 0:
+				saw_telegraph = true
+		assert(saw_telegraph, "Cada modo de InterludeMinigame debe generar ataques telegrafiados en oleada %d" % b29_kind)
+
+		# Verificar señales WIN (minigame_won + interlude_finished)
+		var win_sig := [false, false, {}]
+		im_test.minigame_won.connect(func(r: Dictionary):
+			win_sig[0] = true
+			win_sig[2] = r
+		)
+		im_test.interlude_finished.connect(func(r: Dictionary):
+			win_sig[1] = true
+			assert(r.has("won") and bool(r["won"]) == true and r.has("interlude_id") and r.has("kind") and r.has("label"), "Payload de victoria debe incluir claves obligatorias")
+		)
+		im_test.force_finish_for_test(true)
+		assert(win_sig[0] == true and win_sig[1] == true, "Victoria debe emitir minigame_won seguido de interlude_finished")
+		assert(im_test.is_queued_for_deletion(), "InterludeMinigame debe llamar queue_free() al terminar")
+		if im_test.get_parent() == root:
+			root.remove_child(im_test)
+		im_test.free()
+
+	# Verificar ruta de DERROTA (HP == 0 -> Phase.DEFEAT -> minigame_lost + interlude_finished sin softlock)
+	var im_loss: InterludeMinigame = im_scene.instantiate() as InterludeMinigame
+	root.add_child(im_loss)
+	im_loss.setup_interlude(InterludeMinigame.Kind.TERMO_RECESO, ["Mateo"])
+	im_loss.advance_dialogue()
+	im_loss.advance_dialogue()
+	im_loss._invuln_timer = 0.0
+	im_loss.hp = 2
+	var loss_sig := [false, false, {}]
+	im_loss.minigame_lost.connect(func(r: Dictionary):
+		loss_sig[0] = true
+		loss_sig[2] = r
+	)
+	im_loss.interlude_finished.connect(func(r: Dictionary):
+		loss_sig[1] = true
+		assert(bool(r.get("won", true)) == false and str(r.get("kind", "")) == "pulse_ready", "Derrota debe emitir won=false y bono de aliento pulse_ready")
+	)
+	im_loss.apply_soul_damage(4)
+	assert(im_loss.hp == 0 and im_loss.phase == InterludeMinigame.Phase.DEFEAT, "Llegar a 0 HP debe entrar en Phase.DEFEAT sin softlock")
+	im_loss.advance_dialogue()
+	im_loss.advance_dialogue()
+	assert(loss_sig[0] == true and loss_sig[1] == true, "Cerrar derrota debe emitir minigame_lost + interlude_finished")
+	if im_loss.get_parent() == root:
+		root.remove_child(im_loss)
+	im_loss.free()
+
+	# Verificar salida standalone con ESCAPE
+	var im_esc: InterludeMinigame = im_scene.instantiate() as InterludeMinigame
+	im_esc.allow_standalone_exit = true
+	root.add_child(im_esc)
+	im_esc.setup_interlude(InterludeMinigame.Kind.APUNTES_VIENTO, [])
+	var esc_sig := [false, false]
+	im_esc.minigame_lost.connect(func(_r: Dictionary): esc_sig[0] = true)
+	im_esc.interlude_finished.connect(func(_r: Dictionary): esc_sig[1] = true)
+	var ev_esc := InputEventKey.new()
+	ev_esc.pressed = true
+	ev_esc.keycode = KEY_ESCAPE
+	im_esc._input(ev_esc)
+	assert(esc_sig[0] == true and esc_sig[1] == true, "ESCAPE en modo standalone debe emitir minigame_lost + interlude_finished")
+	if im_esc.get_parent() == root:
+		root.remove_child(im_esc)
+	im_esc.free()
+
+	# 29.3 Validación de InputMap teclado + gamepad en project.godot
+	for act_name in ["move_left", "move_right", "move_up", "move_down", "attack", "focus", "empathy_pulse", "use_item"]:
+		assert(InputMap.has_action(act_name), "InputMap debe definir la acción '%s'" % act_name)
+		var has_kb := false
+		var has_pad := false
+		for ev in InputMap.action_get_events(act_name):
+			if ev is InputEventKey:
+				has_kb = true
+			elif ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				has_pad = true
+		assert(has_kb and has_pad, "Acción '%s' debe incluir soporte tanto de teclado como de mando" % act_name)
+
+	# 29.4 Flujo Level -> InterludeMinigame -> Next Level: persistencia de salud, inventario, score, estado de campaña, recompensas y HUD retro HP bar
+	gs_node.clear_all_pauses()
+	gs_node.set_difficulty(1)
+	var m29 = main_scene.instantiate()
+	root.add_child(m29)
+	m29.load_level(0)
+	var base_hp_max: int = m29.active_level.player.max_health
+	m29.enemies_defeated = 9
+	m29.elapsed_time = 45.0
+	m29._cleared_classrooms[0] = true
+	m29.active_level.player.health = 2
+	m29.active_level.player.set_held_item_silently("shield")
+	m29._saved_held_item = "shield"
+
+	# Lanzar interludio TERMO_RECESO (victoria -> +1 corazón restaurado) y encadenar a nivel 2
+	var chained_ok := [false]
+	m29.launch_interlude_minigame(InterludeMinigame.Kind.TERMO_RECESO, func():
+		chained_ok[0] = true
+		m29.load_level(2)
+	)
+	assert(m29.active_interlude_minigame != null and root.get_tree().paused == true, "Interludio debe pausar el árbol durante el minijuego")
+	assert(m29.hud.can_pause == false, "HUD no debe permitir pausa paralela durante InterludeMinigame")
+	m29.active_interlude_minigame.force_finish_for_test(true)
+	assert(chained_ok[0] == true and m29.current_level_index == 2, "Callback on_done debe avanzar al siguiente nivel tras el interludio")
+	assert(m29.last_interlude_won == true, "Main debe registrar last_interlude_won == true tras minigame_won")
+	assert(root.get_tree().paused == false and gs_node.get_pause_owner_count() == 0, "Cero fugas de pausa tras volver de InterludeMinigame")
+	assert(m29.enemies_defeated == 9 and m29.elapsed_time >= 45.0, "Score/derrotados y tiempo deben persistir entre nivel -> interludio -> siguiente nivel")
+	assert(bool(m29._cleared_classrooms.get(0, false)) == true, "Salones limpiados deben persistir tras interludio")
+	assert(m29._played_interludes.has(int(InterludeMinigame.Kind.TERMO_RECESO)), "Historial de interludios jugados debe persistir")
+	assert(m29.active_level.player.health == 3, "Salud previa (2) + recompensa 'heart' (+1) debe restaurar a 3 en el siguiente nivel")
+	assert(m29.active_level.player.held_item == "shield", "Objeto equipado debe persistir entre niveles e interludios")
+	assert(m29.hud.hp_bar != null and m29.hud.hp_value_label != null, "HUD debe exponer la barra retro estilo Undertale (%HpBar y %HpValueLabel)")
+	assert(m29.hud.hp_value_label.text == "3/%d" % base_hp_max, "HUD %HpValueLabel debe mostrar HP numérico exacto")
+	assert(not m29.hud.get_active_reward_text().is_empty(), "HUD debe mostrar el badge de recompensa del interludio")
+
+	# Recompensa 'heart' a vida llena otorga +1 corazón extra de contenedor
+	m29.active_level.player.health = base_hp_max
+	m29.active_level.player.max_health = base_hp_max
+	m29._saved_player_health = base_hp_max
+	m29._pending_interlude_reward = {"won": true, "kind": "heart", "label": "+1 Corazón extra"}
+	m29.load_level(2)
+	assert(m29.active_level.player.max_health == base_hp_max + 1 and m29.active_level.player.health == base_hp_max + 1, "Recompensa 'heart' con vida llena debe añadir +1 corazón contenedor")
+
+	# Recompensa 'shield' otorga protección de spawn y badge con cuenta regresiva
+	m29._pending_interlude_reward = {"won": true, "kind": "shield", "label": "Escudo de Respeto (4s)", "duration": 4.0}
+	m29.load_level(2)
+	assert(m29.active_level.player.is_invulnerable == true, "Recompensa 'shield' debe activar protección al iniciar el nivel")
+	assert("Escudo" in m29.hud.get_active_reward_text(), "HUD debe mostrar badge de Escudo de Respeto")
+
+	# Recompensa 'quota_bonus' reduce quota_to_boss en 1
+	m29._pending_interlude_reward = {}
+	m29.load_level(2)
+	var base_quota_lvl2: int = m29.active_level.quota_to_boss
+	m29._pending_interlude_reward = {"won": true, "kind": "quota_bonus", "label": "Apoyo del grupo (-1 en cuota)", "amount": 1}
+	m29.load_level(2)
+	assert(m29.active_level.quota_to_boss == maxi(1, base_quota_lvl2 - 1), "Recompensa 'quota_bonus' debe reducir quota_to_boss en 1")
+
+	# Ruta de derrota en Main (minigame_lost -> pulse_ready)
+	m29.active_level.player.empathy_cooldown_left = 8.0
+	m29.launch_interlude_minigame(InterludeMinigame.Kind.CHAT_GRUPO, func():
+		m29.load_level(2)
+	)
+	m29.active_interlude_minigame.force_finish_for_test(false)
+	assert(m29.last_interlude_won == false, "Main debe registrar last_interlude_won == false tras minigame_lost")
+	assert(is_equal_approx(m29.active_level.player.empathy_cooldown_left, 0.0), "Recompensa 'pulse_ready' tras derrota debe dejar Pulso de Empatía listo")
+	assert(root.get_tree().paused == false and gs_node.get_pause_owner_count() == 0, "Cero fugas de pausa tras derrota en InterludeMinigame")
+
+	if gs_node._fade_tween and gs_node._fade_tween.is_valid():
+		gs_node._fade_tween.kill()
+	if gs_node._music:
+		gs_node._music.stop()
+		gs_node._music.stream = null
+	if gs_node._music_perc_layer:
+		gs_node._music_perc_layer.stop()
+		gs_node._music_perc_layer.stream = null
+	root.remove_child(m29)
+	m29.free()
+	gs_node.clear_all_pauses()
+	print("  Bloque 29 (StoryData, 3 Interludios Undertale, Azul/Naranja/Blanco/Verde, i-frames/shake, inputs y persistencia) verificado con éxito.")
+
+	# Detener cualquier música residual para evitar fugas de AudioStreamPlayback al salir
+	gs_node.clear_all_pauses()
+	if gs_node._fade_tween and gs_node._fade_tween.is_valid():
+		gs_node._fade_tween.kill()
+	for gs_player in [gs_node._music, gs_node._music_perc_layer]:
+		if gs_player:
+			gs_player.stop()
+			gs_player.stream = null
 
 	# Restaurar user://settings.cfg original del usuario antes de salir
 	if _settings_existed:

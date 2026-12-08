@@ -33,23 +33,30 @@ def freq(note: str) -> float:
     return 440.0 * (2.0 ** ((midi - 69) / 12.0))
 
 
-def osc_saw(phase: float) -> float:
-    p = phase % 1.0
-    return 2.0 * p - 1.0
+def poly_blep(t: float, dt: float) -> float:
+    if dt <= 0.0:
+        return 0.0
+    if t < dt:
+        t /= dt
+        return t + t - t * t - 1.0
+    if t > 1.0 - dt:
+        t = (t - 1.0) / dt
+        return t * t + t + t + 1.0
+    return 0.0
 
 
-def osc_pulse(phase: float, duty: float = 0.25) -> float:
+def osc_saw(phase: float, dt: float = 0.0) -> float:
     p = phase % 1.0
-    edge = 0.03
-    if p < edge:
-        return p / edge
-    if p < duty - edge:
-        return 1.0
-    if p < duty + edge:
-        return 1.0 - (p - (duty - edge)) / edge * 2.0
-    if p < 1.0 - edge:
-        return -1.0
-    return -1.0 + (p - (1.0 - edge)) / edge
+    return (2.0 * p - 1.0) - poly_blep(p, dt)
+
+
+def osc_pulse(phase: float, duty: float = 0.25, dt: float = 0.0) -> float:
+    p = phase % 1.0
+    val = 1.0 if p < duty else -1.0
+    if dt > 0.0:
+        val += poly_blep(p, dt)
+        val -= poly_blep((p - duty) % 1.0, dt)
+    return val
 
 
 def osc_tri(phase: float) -> float:
@@ -66,7 +73,14 @@ def adsr(t: float, dur: float, a: float = 0.012, d: float = 0.07, s: float = 0.7
     return s
 
 
-def add_voice(buf, start: float, dur: float, f: float, vol: float, voice: str = "zun_trumpet", vibrato: float = 0.005):
+def _pan_gains(pan: float):
+    p = max(-1.0, min(1.0, pan))
+    angle = (p + 1.0) * 0.25 * math.pi
+    return math.cos(angle), math.sin(angle)
+
+
+def add_voice(buf, start: float, dur: float, f: float, vol: float, voice: str = "zun_trumpet", vibrato: float = 0.005, pan: float = 0.0):
+    buf_l, buf_r = buf
     n0 = int(start * RATE)
     n = int(dur * RATE)
     if n <= 0:
@@ -74,7 +88,8 @@ def add_voice(buf, start: float, dur: float, f: float, vol: float, voice: str = 
     phase = 0.0
     phase2 = 0.0
     twopi = 2.0 * math.pi
-    buf_len = len(buf)
+    buf_len = len(buf_l)
+    pan_l, pan_r = _pan_gains(pan)
 
     for i in range(n):
         idx = n0 + i
@@ -83,14 +98,16 @@ def add_voice(buf, start: float, dur: float, f: float, vol: float, voice: str = 
         t = i / RATE
         vib = 1.0 + vibrato * math.sin(twopi * 5.8 * t) * min(1.0, t * 5.0)
         fv = f * vib
-        phase += fv / RATE
+        dt = fv / RATE
+        phase += dt
 
         if voice == "zun_trumpet":
-            phase2 += (fv * 1.003) / RATE
-            raw = 0.60 * osc_saw(phase) + 0.40 * osc_pulse(phase2, 0.22)
+            dt2 = (fv * 1.003) / RATE
+            phase2 += dt2
+            raw = 0.60 * osc_saw(phase, dt) + 0.40 * osc_pulse(phase2, 0.22, dt2)
             env = adsr(t, dur, 0.012, 0.06, 0.78, min(0.10, dur * 0.35))
         elif voice == "flute_synth":
-            raw = 0.65 * math.sin(twopi * phase) + 0.25 * osc_tri(phase * 2.0) + 0.10 * osc_pulse(phase, 0.5)
+            raw = 0.65 * math.sin(twopi * phase) + 0.25 * osc_tri(phase * 2.0) + 0.10 * osc_pulse(phase, 0.5, dt)
             env = adsr(t, dur, 0.015, 0.05, 0.80, min(0.11, dur * 0.35))
         elif voice == "school_chime":
             p1 = math.sin(twopi * phase)
@@ -99,43 +116,50 @@ def add_voice(buf, start: float, dur: float, f: float, vol: float, voice: str = 
             raw = p1 + p2 + p3
             env = (1.0 - math.exp(-t * 180.0)) * math.exp(-t * 3.8)
         elif voice == "touhou_piano":
-            raw = 0.55 * osc_tri(phase) + 0.30 * math.sin(twopi * phase * 2.0) + 0.15 * osc_pulse(phase, 0.15)
+            raw = 0.55 * osc_tri(phase) + 0.30 * math.sin(twopi * phase * 2.0) + 0.15 * osc_pulse(phase, 0.15, dt)
             env = (1.0 - math.exp(-t * 140.0)) * math.exp(-t * 4.5)
         elif voice == "hero_bass":
-            raw = 0.65 * osc_tri(phase) + 0.35 * osc_saw(phase * 0.5)
+            raw = 0.65 * osc_tri(phase) + 0.35 * osc_saw(phase * 0.5, dt * 0.5)
             env = adsr(t, dur, 0.006, 0.05, 0.72, 0.04)
         elif voice == "strings":
-            phase2 += (fv * 0.996) / RATE
-            raw = 0.50 * osc_saw(phase) + 0.50 * osc_saw(phase2)
+            dt2 = (fv * 0.996) / RATE
+            phase2 += dt2
+            raw = 0.50 * osc_saw(phase, dt) + 0.50 * osc_saw(phase2, dt2)
             env = adsr(t, dur, 0.035, 0.08, 0.85, min(0.14, dur * 0.35))
         elif voice == "ut_lead":
-            phase2 += (fv * 1.004) / RATE
-            raw = math.tanh((0.62 * osc_pulse(phase, 0.25) + 0.38 * osc_saw(phase2)) * 2.1)
+            dt2 = (fv * 1.004) / RATE
+            phase2 += dt2
+            raw = math.tanh((0.62 * osc_pulse(phase, 0.25, dt) + 0.38 * osc_saw(phase2, dt2)) * 2.1)
             env = adsr(t, dur, 0.008, 0.045, 0.82, min(0.09, dur * 0.35))
         elif voice == "ut_bass":
-            raw = 0.55 * osc_pulse(phase, 0.50) + 0.45 * osc_saw(phase * 0.5)
+            raw = 0.55 * osc_pulse(phase, 0.50, dt) + 0.45 * osc_saw(phase * 0.5, dt * 0.5)
             env = adsr(t, dur, 0.005, 0.04, 0.78, min(0.05, dur * 0.30))
         elif voice == "ut_arp":
-            raw = 0.70 * osc_pulse(phase, 0.125) + 0.30 * osc_tri(phase * 2.0)
+            raw = 0.70 * osc_pulse(phase, 0.125, dt) + 0.30 * osc_tri(phase * 2.0)
             env = adsr(t, dur, 0.004, 0.03, 0.65, min(0.04, dur * 0.35))
         elif voice == "ut_pad":
-            phase2 += (fv * 0.995) / RATE
-            raw = 0.45 * osc_saw(phase) + 0.45 * osc_saw(phase2) + 0.10 * math.sin(twopi * phase * 2.0)
+            dt2 = (fv * 0.995) / RATE
+            phase2 += dt2
+            raw = 0.45 * osc_saw(phase, dt) + 0.45 * osc_saw(phase2, dt2) + 0.10 * math.sin(twopi * phase * 2.0)
             env = adsr(t, dur, 0.045, 0.09, 0.84, min(0.16, dur * 0.35))
         else:
-            raw = osc_pulse(phase, 0.25)
+            raw = osc_pulse(phase, 0.25, dt)
             env = adsr(t, dur, 0.006, 0.04, 0.62, 0.04)
 
-        buf[idx] += raw * vol * env
+        sample = raw * vol * env
+        buf_l[idx] += sample * pan_l
+        buf_r[idx] += sample * pan_r
 
 
-def render_kick(buf, start: float, vol: float = 0.40):
+def render_kick(buf, start: float, vol: float = 0.40, pan: float = 0.0):
+    buf_l, buf_r = buf
     n0 = int(start * RATE)
     dur = 0.13
     n = int(dur * RATE)
     phase = 0.0
     twopi = 2.0 * math.pi
-    buf_len = len(buf)
+    buf_len = len(buf_l)
+    pan_l, pan_r = _pan_gains(pan)
     for i in range(n):
         idx = n0 + i
         if idx >= buf_len:
@@ -144,17 +168,21 @@ def render_kick(buf, start: float, vol: float = 0.40):
         f = 135.0 * (1.0 - t / dur) ** 1.4 + 44.0
         phase += f / RATE
         env = (1.0 - t / dur) ** 2.2
-        buf[idx] += math.sin(twopi * phase) * vol * env
+        sample = math.sin(twopi * phase) * vol * env
+        buf_l[idx] += sample * pan_l
+        buf_r[idx] += sample * pan_r
 
 
-def render_snare(buf, start: float, vol: float = 0.22):
+def render_snare(buf, start: float, vol: float = 0.22, pan: float = -0.06):
+    buf_l, buf_r = buf
     n0 = int(start * RATE)
     dur = 0.11
     n = int(dur * RATE)
     seed = 98765 + n0
     phase = 0.0
     twopi = 2.0 * math.pi
-    buf_len = len(buf)
+    buf_len = len(buf_l)
+    pan_l, pan_r = _pan_gains(pan)
     for i in range(n):
         idx = n0 + i
         if idx >= buf_len:
@@ -165,15 +193,19 @@ def render_snare(buf, start: float, vol: float = 0.22):
         phase += 190.0 / RATE
         tone = math.sin(twopi * phase) * math.exp(-t * 28.0)
         env = math.exp(-t * 22.0)
-        buf[idx] += (noise * 0.72 + tone * 0.28) * vol * env
+        sample = (noise * 0.72 + tone * 0.28) * vol * env
+        buf_l[idx] += sample * pan_l
+        buf_r[idx] += sample * pan_r
 
 
-def render_hat(buf, start: float, vol: float = 0.075, dur: float = 0.045):
+def render_hat(buf, start: float, vol: float = 0.075, dur: float = 0.045, pan: float = 0.22):
+    buf_l, buf_r = buf
     n0 = int(start * RATE)
     n = int(dur * RATE)
     seed = 45678 + n0
-    buf_len = len(buf)
+    buf_len = len(buf_l)
     prev = 0.0
+    pan_l, pan_r = _pan_gains(pan)
     for i in range(n):
         idx = n0 + i
         if idx >= buf_len:
@@ -183,44 +215,57 @@ def render_hat(buf, start: float, vol: float = 0.075, dur: float = 0.045):
         hp = raw - prev * 0.75
         prev = raw
         e = (1.0 - i / n) ** 2
-        buf[idx] += hp * vol * e
+        sample = hp * vol * e
+        buf_l[idx] += sample * pan_l
+        buf_r[idx] += sample * pan_r
 
 
 def finalize_loop(buf, beat: float, echo_mix: float = 0.18, lp_alpha: float = 0.52):
-    out = buf[:]
-    delay = max(1, int(beat * 0.75 * RATE))
-    for i in range(delay, len(out)):
-        out[i] += out[i - delay] * echo_mix
+    src_l, src_r = buf
+    n_len = len(src_l)
+    out_l = src_l[:]
+    out_r = src_r[:]
+    delay = max(1, int(beat * 0.75 * RATE)) % n_len
+    for i in range(n_len):
+        src = (i - delay) % n_len
+        out_l[i] += src_l[src] * echo_mix * 0.85 + src_r[src] * echo_mix * 0.15
+        out_r[i] += src_r[src] * echo_mix * 0.85 + src_l[src] * echo_mix * 0.15
 
     # Low-pass suave para brillo equilibrado en bocinas de móvil
-    y = 0.0
-    for i in range(len(out)):
-        y += lp_alpha * (out[i] - y)
-        out[i] = y
+    yl = 0.0
+    yr = 0.0
+    for i in range(n_len):
+        yl += lp_alpha * (out_l[i] - yl)
+        yr += lp_alpha * (out_r[i] - yr)
+        out_l[i] = math.tanh(yl * 0.85)
+        out_r[i] = math.tanh(yr * 0.85)
 
-    # Soft limiter ligero antes de normalizar
-    for i in range(len(out)):
-        out[i] = math.tanh(out[i] * 0.85)
-
-    peak = max(1e-6, max(abs(s) for s in out))
+    peak = max(1e-6, max(abs(s) for s in out_l), max(abs(s) for s in out_r))
     gain = 0.84 / peak
-    fade = min(len(out) // 4, int(0.012 * RATE))
+    fade = min(n_len // 4, int(0.012 * RATE))
     for i in range(fade):
         w = i / max(1, fade)
-        out[i] *= w
-        out[-1 - i] *= w
-    return [s * gain for s in out]
+        out_l[i] *= w
+        out_l[-1 - i] *= w
+        out_r[i] *= w
+        out_r[-1 - i] *= w
+    return [s * gain for s in out_l], [s * gain for s in out_r]
 
 
 def write_wav(path: str, samples):
-    data = array("h", (int(max(-1.0, min(1.0, s)) * 32767) for s in samples))
+    out_l, out_r = samples
+    n_len = len(out_l)
+    interleaved = [0.0] * (n_len * 2)
+    interleaved[0::2] = out_l
+    interleaved[1::2] = out_r
+    data = array("h", (int(max(-1.0, min(1.0, s)) * 32767) for s in interleaved))
     with wave.open(path, "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(data.tobytes())
     kb = os.path.getsize(path) / 1024.0
-    print(f"  OK {os.path.basename(path):28s} {len(samples) / RATE:5.2f}s ({kb:6.1f} KB)")
+    print(f"  OK {os.path.basename(path):28s} {n_len / RATE:5.2f}s ({kb:6.1f} KB)")
 
 
 def shift_octave(note: str, delta_oct: int) -> str:
@@ -239,7 +284,8 @@ def build_touhou_school_track(
     beat = 60.0 / bpm
     bars = len(chords)
     total = bars * 4.0 * beat
-    buf = [0.0] * (int(total * RATE) + 64)
+    n_samples = int(total * RATE) + 64
+    buf = ([0.0] * n_samples, [0.0] * n_samples)
 
     lead_voice = "zun_trumpet" if char_variant == "m" else "flute_synth"
     counter_voice = "touhou_piano" if char_variant == "m" else "school_chime"
@@ -256,7 +302,7 @@ def build_touhou_school_track(
         chord_steps = [0.0, 1.0, 1.5, 2.5, 3.0]
         for cs in chord_steps:
             for n_note in triad:
-                add_voice(buf, bar_t + cs * beat, beat * 0.36, freq(n_note), 0.065, voice="touhou_piano", vibrato=0.0)
+                add_voice(buf, bar_t + cs * beat, beat * 0.36, freq(n_note), 0.065, voice="touhou_piano", vibrato=0.0, pan=-0.24)
 
         # Arpegios rápidos en semicorcheas (16ths) Touhou
         arp_seq = triad + [shift_octave(triad[0], 1)] + triad[::-1]
@@ -270,12 +316,13 @@ def build_touhou_school_track(
                 0.068 if char_variant == "f" else 0.055,
                 voice=v_use,
                 vibrato=0.0,
+                pan=0.26,
             )
 
         # Campana escolar Westminster al inicio de frase
         if bell_bars and bell_motif and (b % 2 == 0):
             for idx_m, bn in enumerate(bell_motif):
-                add_voice(buf, bar_t + idx_m * beat, beat * 1.15, freq(bn), 0.14, voice="school_chime", vibrato=0.0)
+                add_voice(buf, bar_t + idx_m * beat, beat * 1.15, freq(bn), 0.14, voice="school_chime", vibrato=0.0, pan=-0.16)
 
         # Percusión enérgica
         if drum_energy != "none":
@@ -319,7 +366,8 @@ def build_hard_perc_overlay(bpm: float = 160.0):
     """Capa de percusión pura sin notas afinadas para intensificar la dificultad Difícil."""
     beat = 60.0 / bpm
     bars = 4
-    buf = [0.0] * (int(bars * 4.0 * beat * RATE) + 64)
+    n_samples = int(bars * 4.0 * beat * RATE) + 64
+    buf = ([0.0] * n_samples, [0.0] * n_samples)
     for b in range(bars):
         bar_t = b * 4.0 * beat
         for k in range(4):
@@ -348,7 +396,8 @@ def build_finale_souls_climax():
 
     chords = [Cm, Ab, Eb, Bb, Fm, Cm, Ab, G7, Cm, Ab, Eb, Bb, Ab, Bb, Cm, Eb]
     bars = len(chords)
-    buf = [0.0] * (int(bars * 4.0 * beat * RATE) + 64)
+    n_samples = int(bars * 4.0 * beat * RATE) + 64
+    buf = ([0.0] * n_samples, [0.0] * n_samples)
 
     for b, (bass, triad) in enumerate(chords):
         bar_t = b * 4.0 * beat
@@ -358,11 +407,11 @@ def build_finale_souls_climax():
             add_voice(buf, bar_t + k * beat * 0.5, beat * 0.45, freq(n), 0.23, voice="hero_bass", vibrato=0.0)
         # Cuerdas heroicas sostenidas
         for sn in triad:
-            add_voice(buf, bar_t, beat * 3.85, freq(sn), 0.075, voice="strings", vibrato=0.003)
+            add_voice(buf, bar_t, beat * 3.85, freq(sn), 0.075, voice="strings", vibrato=0.003, pan=-0.18)
         # Arpegios cristalinos rápidos en semicorcheas
         arp = triad + [shift_octave(triad[0], 1), shift_octave(triad[2], 1)]
         for k in range(16):
-            add_voice(buf, bar_t + k * beat * 0.25, beat * 0.20, freq(arp[k % len(arp)]), 0.072, voice="touhou_piano", vibrato=0.0)
+            add_voice(buf, bar_t + k * beat * 0.25, beat * 0.20, freq(arp[k % len(arp)]), 0.072, voice="touhou_piano", vibrato=0.0, pan=0.25)
         # Batería épica constante
         for k in range(4):
             bt = bar_t + k * beat
@@ -429,7 +478,8 @@ def build_undertale_battle_anthem():
         Gm_M, A7_M, Bb_M, A7_M,
     ]
     bars = len(chords)
-    buf = [0.0] * (int(bars * 4.0 * beat * RATE) + 64)
+    n_samples = int(bars * 4.0 * beat * RATE) + 64
+    buf = ([0.0] * n_samples, [0.0] * n_samples)
 
     for b, (bass, triad) in enumerate(chords):
         bar_t = b * 4.0 * beat
@@ -446,7 +496,7 @@ def build_undertale_battle_anthem():
         # Pad armónico en puente B (8-11) y clímax C (12-15)
         if b >= 8:
             for tn in triad:
-                add_voice(buf, bar_t, beat * 3.85, freq(tn), 0.068, voice="ut_pad", vibrato=0.003)
+                add_voice(buf, bar_t, beat * 3.85, freq(tn), 0.068, voice="ut_pad", vibrato=0.003, pan=-0.18)
 
         # Arpegio chiptune en semicorcheas (16ths) con motivo ascendente/descendente
         arp_notes = [triad[0], triad[1], triad[2], shift_octave(triad[0], 1), triad[2], triad[1]]
@@ -460,6 +510,7 @@ def build_undertale_battle_anthem():
                 amp,
                 voice="ut_arp",
                 vibrato=0.0,
+                pan=0.25,
             )
 
         # Campana heroica en entradas de sección

@@ -1,8 +1,5 @@
 extends Node
 
-## Autoload: GameSettings
-## Gestiona la dificultad global (vidas, velocidades, cooldowns) y la música de fondo persistente.
-
 enum Difficulty { FACIL, NORMAL, DIFICIL }
 enum GameMode { ARCADE, STORY }
 enum CharacterSkin { MASCULINO = 0, FEMENINO = 1, PANTALON = 0, FALDA = 1 }
@@ -12,7 +9,6 @@ const GAME_MODE_NAMES := ["Arcade", "Historia"]
 const CHARACTER_NAMES := ["Masculino", "Femenino"]
 const CHARACTER_FOLDERS := ["res://assets/characters/Masculino/", "res://assets/characters/Femenino/"]
 
-## Parámetros de balance según el nivel de dificultad
 const PRESETS := {
 	Difficulty.FACIL: {
 		"max_health": 5,
@@ -179,7 +175,7 @@ var difficulty: int = Difficulty.NORMAL
 var initial_difficulty: int = Difficulty.NORMAL
 var game_mode: int = GameMode.ARCADE
 var selected_character: int = CharacterSkin.MASCULINO
-var selected_shot_style: int = -1 ## -1 = automático según personaje, 0 = Pulso Guinda, 1 = Destello Guinda
+var selected_shot_style: int = -1
 var _web_audio_unlocked: bool = false
 var music_volume_db: float = -8.0
 var sfx_volume_db: float = 0.0
@@ -198,6 +194,7 @@ var _stream_cache: Dictionary = {}
 var _stream_cache_order: Array[String] = []
 var _active_allow_diff_fx: bool = true
 var _active_track_bpm: float = 142.0
+var _play_seq: int = 0
 
 const MAX_STREAM_CACHE := 6
 const SETTINGS_PATH := "user://settings.cfg"
@@ -205,12 +202,12 @@ const SETTINGS_SCHEMA_VERSION := 2
 
 var is_test_mode: bool = false
 var last_save_error: Error = OK
-var touch_controls_override: int = -1 ## -1 = automático, 0 = oculto, 1 = forzado visible
+var touch_controls_override: int = -1
 var _save_dirty: bool = false
 var _save_debounce_left: float = 0.0
 var _pause_owners: Dictionary = {}
 
-static func is_headless_runtime() -> bool:
+func is_headless_runtime() -> bool:
 	return DisplayServer.get_name() == "headless"
 
 func is_silent_headless() -> bool:
@@ -227,8 +224,6 @@ func _ready() -> void:
 	load_settings()
 	MUSIC_MENU = _load_audio_stream("res://assets/audio/music_menu.wav")
 	MUSIC_GAME = _load_audio_stream("res://assets/audio/music_game.wav")
-	MUSIC_FINALE_SOULS = _load_audio_stream(FINALE_SOULS_PATH)
-	MUSIC_HARD_PERC = _load_audio_stream(HARD_PERC_PATH)
 
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
@@ -250,6 +245,13 @@ func _process(delta: float) -> void:
 		_save_debounce_left -= delta
 		if _save_debounce_left <= 0.0:
 			save_settings()
+	if _music_perc_layer and _music_perc_layer.playing and _music and _music.playing and _music_perc_layer.stream:
+		var plen := _music_perc_layer.stream.get_length()
+		if plen > 0.0:
+			var target := _get_perc_sync_pos()
+			var diff := absf(_music_perc_layer.get_playback_position() - target)
+			if diff > 0.08 and (plen - diff) > 0.08:
+				_music_perc_layer.seek(target)
 
 func _input(event: InputEvent) -> void:
 	if _web_audio_unlocked or not OS.has_feature("web") or is_silent_headless():
@@ -328,19 +330,17 @@ func _load_audio_stream(path: String) -> AudioStream:
 
 func _on_perc_finished() -> void:
 	if _music_perc_layer and _music_perc_layer.stream and not _stopping and not muted and difficulty == Difficulty.DIFICIL and _active_allow_diff_fx and current_track_id != "menu":
-		_music_perc_layer.play()
+		_music_perc_layer.play(_get_perc_sync_pos())
 
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED:
 			save_settings()
-			# Pausar stream musical en segundo plano para ahorrar batería y respetar el SO
 			if _music and _music.playing:
 				_music.stream_paused = true
 			if _music_perc_layer and _music_perc_layer.playing:
 				_music_perc_layer.stream_paused = true
 		NOTIFICATION_APPLICATION_RESUMED:
-			# Reanudar música suavemente al regresar a primer plano
 			if _music and _music.stream_paused:
 				_music.stream_paused = false
 			if _music_perc_layer and _music_perc_layer.stream_paused:
@@ -363,18 +363,25 @@ func _exit_tree() -> void:
 	save_settings()
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
-	if _music:
+	_fade_tween = null
+	if _music and is_instance_valid(_music):
 		if _music.finished.is_connected(_on_music_finished):
 			_music.finished.disconnect(_on_music_finished)
 		_music.stop()
 		_music.stream = null
-		_music = null
-	if _music_perc_layer:
+		if _music.get_parent() == self:
+			remove_child(_music)
+		_music.free()
+	_music = null
+	if _music_perc_layer and is_instance_valid(_music_perc_layer):
 		if _music_perc_layer.finished.is_connected(_on_perc_finished):
 			_music_perc_layer.finished.disconnect(_on_perc_finished)
 		_music_perc_layer.stop()
 		_music_perc_layer.stream = null
-		_music_perc_layer = null
+		if _music_perc_layer.get_parent() == self:
+			remove_child(_music_perc_layer)
+		_music_perc_layer.free()
+	_music_perc_layer = null
 	_stream_cache.clear()
 	_stream_cache_order.clear()
 	MUSIC_MENU = null
@@ -459,22 +466,22 @@ func load_settings() -> void:
 
 func set_touch_controls_override(mode: int) -> void:
 	touch_controls_override = clampi(mode, -1, 1)
-	save_settings()
+	request_save_settings()
 
-func request_pause(owner: StringName) -> void:
-	_pause_owners[owner] = true
+func request_pause(pause_owner: StringName) -> void:
+	_pause_owners[pause_owner] = true
 	_sync_tree_pause()
 
-func release_pause(owner: StringName) -> void:
-	_pause_owners.erase(owner)
+func release_pause(pause_owner: StringName) -> void:
+	_pause_owners.erase(pause_owner)
 	_sync_tree_pause()
 
 func clear_all_pauses() -> void:
 	_pause_owners.clear()
 	_sync_tree_pause()
 
-func has_pause_owner(owner: StringName) -> bool:
-	return _pause_owners.has(owner)
+func has_pause_owner(pause_owner: StringName) -> bool:
+	return _pause_owners.has(pause_owner)
 
 func get_pause_owner_count() -> int:
 	return _pause_owners.size()
@@ -487,40 +494,35 @@ func _on_music_finished() -> void:
 	if _music and _music.stream and not _stopping:
 		_music.play()
 
-## Retorna un parámetro de configuración para la dificultad activa
 func get_param(key: String) -> Variant:
 	var safe_diff := clampi(difficulty, 0, DIFFICULTY_NAMES.size() - 1)
 	return PRESETS[safe_diff][key]
 
-## Establece la dificultad activa y actualiza la dificultad inicial registrada
 func set_difficulty(value: int) -> void:
 	difficulty = clampi(value, 0, DIFFICULTY_NAMES.size() - 1)
 	initial_difficulty = difficulty
 	_refresh_active_music_dynamics()
-	save_settings()
+	request_save_settings()
 
-## Establece el modo de juego activo (Arcade o Historia) y persiste la selección
 func set_game_mode(mode: int) -> void:
 	game_mode = clampi(mode, 0, GAME_MODE_NAMES.size() - 1)
-	save_settings()
+	request_save_settings()
 
-## Selecciona personaje (0 = Masculino, 1 = Femenino) y actualiza la variante musical si aplica
 func set_selected_character(idx: int) -> void:
 	selected_character = clampi(idx, 0, CHARACTER_NAMES.size() - 1)
-	save_settings()
+	request_save_settings()
 	if current_track_id == "menu":
 		play_menu_music()
 
 func set_selected_shot_style(style_idx: int) -> void:
 	selected_shot_style = clampi(style_idx, -1, 1)
-	save_settings()
+	request_save_settings()
 
 func get_effective_shot_style() -> int:
 	if selected_shot_style == 0 or selected_shot_style == 1:
 		return selected_shot_style
 	return clampi(selected_character, 0, 1)
 
-## Retorna la escala de pitch/tempo según dificultad (Fácil pausado, Normal equilibrado, Difícil enérgico)
 func get_difficulty_pitch_scale(diff_override: int = -1) -> float:
 	var d := clampi(diff_override if diff_override >= 0 else difficulty, 0, 2)
 	match d:
@@ -548,6 +550,15 @@ func _refresh_active_music_dynamics(diff_override: int = -1) -> void:
 		_music.pitch_scale = get_difficulty_pitch_scale(d) if _active_allow_diff_fx else 1.0
 	_sync_hard_perc_layer(d)
 
+func _get_perc_sync_pos() -> float:
+	if _music == null or not _music.playing or _music_perc_layer == null or _music_perc_layer.stream == null:
+		return 0.0
+	var plen := _music_perc_layer.stream.get_length()
+	if plen <= 0.0:
+		return 0.0
+	var ratio := clampf(_active_track_bpm / 160.0, 0.75, 1.35)
+	return fmod(_music.get_playback_position() * ratio, plen)
+
 func _sync_hard_perc_layer(d: int) -> void:
 	if _music_perc_layer == null:
 		return
@@ -561,40 +572,32 @@ func _sync_hard_perc_layer(d: int) -> void:
 			_music_perc_layer.pitch_scale = clampf((_active_track_bpm / 160.0) * get_difficulty_pitch_scale(d), 0.75, 1.35)
 			if not is_silent_headless():
 				if not _music_perc_layer.playing:
-					_music_perc_layer.play()
+					_music_perc_layer.play(_get_perc_sync_pos())
 	else:
 		if _music_perc_layer.playing:
 			_music_perc_layer.stop()
 
-## Fija explícitamente la dificultad inicial al comenzar la campaña
 func lock_initial_difficulty() -> void:
 	initial_difficulty = clampi(difficulty, 0, DIFFICULTY_NAMES.size() - 1)
 
-## Retorna el nombre legible de la dificultad activa
 func difficulty_name() -> String:
 	return DIFFICULTY_NAMES[clampi(difficulty, 0, DIFFICULTY_NAMES.size() - 1)]
 
-## Retorna el nombre legible de la dificultad inicial con la que comenzó la partida
 func get_initial_difficulty_name() -> String:
 	return DIFFICULTY_NAMES[clampi(initial_difficulty, 0, DIFFICULTY_NAMES.size() - 1)]
 
-## Retorna el nombre legible del modo de juego activo
 func game_mode_name() -> String:
 	return GAME_MODE_NAMES[clampi(game_mode, 0, GAME_MODE_NAMES.size() - 1)]
 
-## Retorna el nombre legible del personaje/aspecto seleccionado
 func character_name() -> String:
 	return CHARACTER_NAMES[clampi(selected_character, 0, CHARACTER_NAMES.size() - 1)]
 
-## Retorna true si el personaje seleccionado es femenino (CharacterSkin.FEMENINO)
 func is_female_character() -> bool:
 	return selected_character == CharacterSkin.FEMENINO
 
-## Retorna la variante gramatical correspondiente al género del personaje seleccionado
 func gender_text(male_text: String, female_text: String) -> String:
 	return female_text if is_female_character() else male_text
 
-## Retorna la ruta de la carpeta del personaje seleccionado
 func character_folder() -> String:
 	return CHARACTER_FOLDERS[clampi(selected_character, 0, CHARACTER_FOLDERS.size() - 1)]
 
@@ -618,6 +621,8 @@ func play_undertale_battle_music() -> void:
 	play_track_by_id("undertale_battle", -1, -1, false)
 
 func play_finale_climax_music() -> void:
+	if MUSIC_FINALE_SOULS == null:
+		MUSIC_FINALE_SOULS = _load_audio_stream(FINALE_SOULS_PATH)
 	play_track_by_id("finale_souls", -1, -1, false)
 
 func play_himno_music() -> void:
@@ -660,10 +665,12 @@ func apply_audio_settings() -> void:
 		AudioServer.set_bus_mute(0, muted)
 	var music_bus := AudioServer.get_bus_index("Music")
 	if music_bus >= 0:
-		AudioServer.set_bus_volume_db(music_bus, SILENT_DB if muted else music_volume_db)
+		AudioServer.set_bus_volume_db(music_bus, music_volume_db)
+		AudioServer.set_bus_mute(music_bus, muted)
 	var sfx_bus := AudioServer.get_bus_index("SFX")
 	if sfx_bus >= 0:
-		AudioServer.set_bus_volume_db(sfx_bus, SILENT_DB if muted else sfx_volume_db)
+		AudioServer.set_bus_volume_db(sfx_bus, sfx_volume_db)
+		AudioServer.set_bus_mute(sfx_bus, muted)
 	if _music and (_fade_tween == null or not _fade_tween.is_valid()):
 		_music.volume_db = (-10.0 if _ducked else 0.0)
 	_sync_hard_perc_layer(difficulty)
@@ -681,18 +688,18 @@ func set_sfx_volume_db(db: float) -> void:
 func toggle_mute() -> bool:
 	muted = not muted
 	apply_audio_settings()
-	save_settings()
+	request_save_settings()
 	return muted
 
 func unlock_stage(stage_idx: int) -> void:
 	var clamped_idx := clampi(stage_idx, 0, 5)
 	if clamped_idx > unlocked_stage_max:
 		unlocked_stage_max = clamped_idx
-		save_settings()
+		request_save_settings()
 
 func set_selected_start_stage(stage_idx: int) -> void:
 	selected_start_stage = clampi(stage_idx, 0, unlocked_stage_max)
-	save_settings()
+	request_save_settings()
 
 func record_campaign_completion(diff_idx: int, time_sec: float, defeated_count: int) -> Dictionary:
 	var key := str(clampi(diff_idx, 0, DIFFICULTY_NAMES.size() - 1))
@@ -709,7 +716,7 @@ func record_campaign_completion(diff_idx: int, time_sec: float, defeated_count: 
 		"completions": int(prev.get("completions", 0)) + 1
 	}
 	best_records[key] = updated
-	save_settings()
+	request_save_settings()
 	return updated
 
 func get_record_for_difficulty(diff_idx: int) -> Dictionary:
@@ -717,22 +724,32 @@ func get_record_for_difficulty(diff_idx: int) -> Dictionary:
 	var rec = best_records.get(key, {})
 	return rec if rec is Dictionary else {}
 
-## Detiene la música aplicando un fundido suave
 func stop_music(fade: float = FADE_TIME) -> void:
+	_play_seq += 1
+	var seq := _play_seq
 	if _music_perc_layer and _music_perc_layer.playing:
 		_music_perc_layer.stop()
 	if not _music or not _music.playing:
+		return
+	if fade <= 0.0:
+		if _fade_tween and _fade_tween.is_valid():
+			_fade_tween.kill()
+		_fade_tween = null
+		_music.stop()
+		_stopping = false
+		_ducked = false
 		return
 	_stopping = true
 	_ducked = false
 	var tw := _fade_to(SILENT_DB, fade)
 	tw.tween_callback(func() -> void:
+		if seq != _play_seq:
+			return
 		if _music:
 			_music.stop()
 		_stopping = false
 	)
 
-## Reduce temporalmente el volumen de la música (ej. al pausar el juego)
 func duck_music(enabled: bool) -> void:
 	if enabled == _ducked or _music == null or not _music.playing:
 		return
@@ -741,8 +758,9 @@ func duck_music(enabled: bool) -> void:
 	if _music_perc_layer and _music_perc_layer.playing:
 		_music_perc_layer.volume_db = -18.0 if enabled else -8.0
 
-## Reproduce un stream de audio con fundido cruzado si ya había música sonando
 func _play(stream: AudioStream, allow_diff_fx: bool = true, diff_override: int = -1) -> void:
+	_play_seq += 1
+	var seq := _play_seq
 	_ducked = false
 	_stopping = false
 	_active_allow_diff_fx = allow_diff_fx
@@ -754,8 +772,12 @@ func _play(stream: AudioStream, allow_diff_fx: bool = true, diff_override: int =
 		return
 	if _music.playing:
 		var tw := _fade_to(SILENT_DB, FADE_TIME * 0.5)
-		tw.tween_callback(_start_stream.bind(stream, allow_diff_fx, diff_override))
-		tw.tween_property(_music, "volume_db", 0.0, FADE_TIME)
+		tw.tween_callback(func() -> void:
+			if seq != _play_seq:
+				return
+			_start_stream(stream, allow_diff_fx, diff_override)
+			_fade_to(0.0, FADE_TIME)
+		)
 	else:
 		_start_stream(stream, allow_diff_fx, diff_override)
 		_music.volume_db = SILENT_DB
@@ -771,7 +793,7 @@ func _start_stream(stream: AudioStream, allow_diff_fx: bool = true, diff_overrid
 	_music.play()
 	var d := clampi(diff_override if diff_override >= 0 else difficulty, 0, 2)
 	if _music_perc_layer and _music_perc_layer.stream and _active_allow_diff_fx and d == Difficulty.DIFICIL and current_track_id != "menu" and not muted:
-		_music_perc_layer.play(0.0)
+		_music_perc_layer.play(_get_perc_sync_pos())
 
 func _fade_to(db: float, time: float) -> Tween:
 	if _fade_tween and _fade_tween.is_valid():

@@ -1,9 +1,6 @@
 extends RefCounted
 class_name UiJuice
 
-## Utilidad de microinteracciones ("juice") para botones de interfaz.
-## Añade respuesta elástica al posar el ratón, cambiar el foco o pulsar.
-
 static func attach_button(btn: Button, sfx: AudioStreamPlayer = null) -> void:
 	if btn == null or btn.has_meta("_juice_attached"):
 		return

@@ -1,9 +1,5 @@
-extends Control
+extends RefCounted
 class_name StoryData
-
-## Guión oficial, perfiles humanos y actos del Modo Historia (CEMSaD 22 ENTHAVI).
-## Sin signos de exclamación/interrogación ni muletillas artificiales.
-## Cada compañero refleja sus hábitos reales, dudas cotidianas y su propio disparo de valor.
 
 const PROLOGUE: Dictionary = {
 	"title": "Prólogo: 6:30 a.m. en el Portón",
@@ -39,8 +35,8 @@ const PROLOGUE: Dictionary = {
 			"speaker": "Guardián de los Valores",
 			"portrait": "player_brave",
 			"emotion": "determined",
-			"text": "Estoy decidido a abrir el diálogo desde el primer patio para que nadie vuelva a sentir miedo en su propia escuela.",
-			"text_f": "Estoy decidida a abrir el diálogo desde el primer patio para que nadie vuelva a sentir miedo en su propia escuela."
+			"text": "Estoy decidido a abrir el diálogo desde el primer patio para que nadie tenga miedo de venir a la escuela.",
+			"text_f": "Estoy decidida a abrir el diálogo desde el primer patio para que nadie tenga miedo de venir a la escuela."
 		}
 	]
 }
@@ -66,7 +62,7 @@ const EPILOGUE: Dictionary = {
 			"speaker": "María",
 			"portrait": "maria_happy",
 			"emotion": "happy",
-			"text": "Las mesas del desayunador se limpian por turnos entre todos. Se siente distinto cuando el respeto deja de ser carga de uno solo."
+			"text": "Ahora nos turnamos para limpiar las mesas de la cafetería. Qué diferencia se siente cuando todos cooperamos."
 		},
 		{
 			"speaker": "Valeria",
@@ -96,8 +92,8 @@ const EPILOGUE: Dictionary = {
 			"speaker": "Guardián de los Valores",
 			"portrait": "player_celebrate",
 			"emotion": "joyful",
-			"text": "Entendí que nunca estuve avanzando solo. La convivencia sana se cuida todos los días en cada saludo.",
-			"text_f": "Entendí que nunca estuve avanzando sola. La convivencia sana se cuida todos los días en cada saludo."
+			"text": "Ahora sé que no estaba avanzando solo. La buena convivencia se cuida todos los días desde el primer saludo.",
+			"text_f": "Ahora sé que no estaba avanzando sola. La buena convivencia se cuida todos los días desde el primer saludo."
 		}
 	]
 }
@@ -126,12 +122,12 @@ const SECONDARY_CHARACTERS: Dictionary = {
 			"visual": "Con paso firme y su Triple Reacción lista para apoyar al equipo.",
 			"visual_f": "Con paso firme y su Triple Reacción lista para apoyar al equipo.",
 			"quotes": [
-				"Gracias por darme la palabra, compañero.",
-				"Ahora sí me atrevo a preguntar frente al grupo."
+				"Gracias por escucharme cuando nadie me pelaba, compañero.",
+				"Ahora sí me animo a preguntar frente al grupo."
 			],
 			"quotes_f": [
-				"Gracias por darme la palabra, compañera.",
-				"Ahora sí me atrevo a preguntar frente al grupo."
+				"Gracias por escucharme cuando nadie me pelaba, compañera.",
+				"Ahora sí me animo a preguntar frente al grupo."
 			]
 		}
 	},
@@ -404,13 +400,13 @@ const SCENARIO_CUTSCENES: Dictionary = {
 				"speaker": "Apatyx",
 				"portrait": "boss_apatyx",
 				"emotion": "cold",
-				"text": "Escucha mi consejo, estudiante: la indiferencia cansa menos que intentarlo otra vez."
+				"text": "Escucha mi consejo, estudiante: quedarse callado cansa menos que intentarlo otra vez."
 			},
 			{
 				"speaker": "Guardián de los Valores",
 				"portrait": "player_attack",
 				"emotion": "determined",
-				"text": "Equivocarse es parte de aprender. Vamos a devolverle la curiosidad y el respeto al laboratorio."
+				"text": "Equivocarse es parte de aprender. Vamos a devolverle la confianza al laboratorio."
 			}
 		]
 	},
@@ -460,7 +456,7 @@ const SCENARIO_CUTSCENES: Dictionary = {
 				"speaker": "María",
 				"portrait": "maria_happy",
 				"emotion": "supportive",
-				"text": "No tienes por qué bajar la voz. Si subimos juntos a la explanada, nadie va a callarte."
+				"text": "No tienes por qué bajar la voz. Si subimos juntas a la explanada, nadie va a callarte."
 			},
 			{
 				"speaker": "Superbus",
@@ -504,7 +500,7 @@ const SCENARIO_CUTSCENES: Dictionary = {
 				"speaker": "Guardián de los Valores",
 				"portrait": "player_brave",
 				"emotion": "determined",
-				"text": "Cada pantalla comunica personas reales. Vamos a frenar el ruido con verdad y respeto."
+				"text": "Detrás de cada pantalla hay alguien de nuestro salón. No vamos a dejar que un rumor siga lastimando."
 			}
 		]
 	},
@@ -523,7 +519,7 @@ const SCENARIO_CUTSCENES: Dictionary = {
 				"speaker": "Sofía",
 				"portrait": "sofia_sad",
 				"emotion": "stressed",
-				"text": "Yo intento tener cada acta al día, pero sin diálogo real en los grupos los mismos problemas regresan."
+				"text": "De nada sirve llenar reportes si en los grupos seguimos sin escucharnos de verdad."
 			},
 			{
 				"speaker": "Plagiatrix",
@@ -560,13 +556,13 @@ const SCENARIO_CUTSCENES: Dictionary = {
 				"speaker": "Mateo & Valeria & Sofía",
 				"portrait": "valeria_happy",
 				"emotion": "determined",
-				"text": "Ya no tienes frente a un solo estudiante. Toda la comunidad está lista para defender el juego limpio."
+				"text": "Ya no estás frente a uno solo. Toda la escuela va a defender el juego limpio."
 			},
 			{
 				"speaker": "Guardián de los Valores",
 				"portrait": "player_brave",
 				"emotion": "determined",
-				"text": "El respeto verdadero no necesita intimidar a nadie. Vamos a recuperar nuestra cancha en equipo."
+				"text": "Aquí nadie tiene por qué pasar miedo. Vamos a recuperar la cancha entre todos."
 			}
 		]
 	}
@@ -579,9 +575,9 @@ static func is_female_selected(override_gender: int = -1) -> bool:
 	if ml is SceneTree:
 		var root := (ml as SceneTree).root
 		if root:
-			var gs := root.get_node_or_null("GameSettings")
-			if gs and "selected_character" in gs:
-				return int(gs.selected_character) == 1
+			var gs: Node = root.get_node_or_null("GameSettings")
+			if gs != null and "selected_character" in gs:
+				return int(gs.get("selected_character")) == 1
 	return false
 
 static func get_protagonist_speaker(override_gender: int = -1) -> String:

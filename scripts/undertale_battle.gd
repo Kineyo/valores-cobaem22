@@ -1,10 +1,6 @@
 extends CanvasLayer
 class_name UndertaleBattle
 
-## Duelo Final interactivo estilo Undertale contra Titanor (previo al Clímax de Corazones).
-## Incluye modo Alma Roja (8D), Alma Azul (gravedad + salto), láseres de advertencia,
-## proyectiles celestes/naranjas, 10 oleadas (>= 126s de esquive) y controles táctiles cómodos.
-
 signal battle_finished
 
 const BossRendererClass := preload("res://scripts/boss_renderer.gd")
@@ -24,8 +20,6 @@ enum Phase {
 
 enum SoulMode { RED, BLUE }
 
-## Probabilidad [0.0 .. 1.0] de activar el duelo estilo Undertale antes de la escena de corazones.
-## Configurada al 100% (1.0) para pruebas; puede ajustarse libremente según balance deseado.
 static var trigger_probability: float = 1.0
 
 static func should_trigger(rng_roll: float = -1.0) -> bool:
@@ -35,7 +29,6 @@ static func should_trigger(rng_roll: float = -1.0) -> bool:
 const MAX_HP := 92
 const MENU_LABELS := ["VALOR", "ACTUAR", "ÍTEM", "PIEDAD"]
 
-## 10 oleadas diseñadas manualmente sumando 126.0 segundos (>= 2 minutos) de esquive activo.
 const WAVES := [
 	{
 		"name": "Muro de Indiferencia",
@@ -78,7 +71,7 @@ const WAVES := [
 		"quote": "Cada comentario hiriente cae directo sobre la cancha."
 	},
 	{
-		"name": "Salto en la Duela",
+		"name": "Salto en la Cancha",
 		"duration": 13.0,
 		"soul_mode": SoulMode.BLUE,
 		"box_size": Vector2(360.0, 146.0),
@@ -136,7 +129,7 @@ const ACT_OPTIONS := [
 	{
 		"label": "Escuchar",
 		"msg": "* Escuchas el miedo detrás de la fuerza bruta de Titanor.\n* Sus ataques pierden velocidad.",
-		"quote": "Escucharme. Nadie me escuchó cuando empecé."
+		"quote": "Escucharme? Cuando yo pasé por esto, nadie se detuvo a decir nada."
 	},
 	{
 		"label": "Hablar claro",
@@ -171,7 +164,7 @@ var _hybrid_switched: bool = false
 
 var _menu_index: int = 0
 var _sub_index: int = 0
-var _valor_cursor: float = 0.0 # -1.0 .. 1.0
+var _valor_cursor: float = 0.0
 var _valor_hit_done: bool = false
 var _valor_flash_timer: float = 0.0
 var _dialog_text: String = "* Titanor te desafía en un Duelo del Corazón."
@@ -180,7 +173,6 @@ var _color_hint_text: String = ""
 var _emitted_finished: bool = false
 var allow_standalone_exit: bool = false
 
-# Geometría del cuadro de batalla y posición del alma
 var _current_box_rect: Rect2 = Rect2(170, 224, 460, 126)
 var _target_box_rect: Rect2 = Rect2(170, 224, 460, 126)
 var _soul_pos: Vector2 = Vector2(400, 290)
@@ -195,7 +187,6 @@ var _boss_shake: float = 0.0
 var _boss_flash: float = 0.0
 var _screen_flash: float = 0.0
 
-# Controles táctiles y ratón PC
 var _drag_touch_id: int = -1
 var _last_touch_pos: Vector2 = Vector2.ZERO
 var _jump_touch_id: int = -1
@@ -223,16 +214,25 @@ func _ready() -> void:
 
 	_build_audio()
 	_build_canvas()
+	if get_viewport() and not get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.connect(_on_viewport_resized)
 	_sync_box_targets()
 	_current_box_rect = _target_box_rect
 	_soul_pos = _current_box_rect.get_center()
 	_soul_prev_pos = _soul_pos
+	_queue_redraw_all()
 
 	var gs := _get_game_settings()
 	if gs and gs.has_method("play_undertale_battle_music"):
 		gs.play_undertale_battle_music()
 
+func _on_viewport_resized() -> void:
+	_sync_box_targets()
+	_queue_redraw_all()
+
 func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.disconnect(_on_viewport_resized)
 	for sfx_p in [_sfx_hit, _sfx_hurt, _sfx_select, _sfx_heal]:
 		if sfx_p != null and is_instance_valid(sfx_p):
 			sfx_p.stop()
@@ -339,17 +339,24 @@ func _get_sub_option_rects(count: int) -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	for i in range(count):
 		var col := i % 2
-		var row := i / 2
+		var row := floori(i * 0.5)
 		var rx := r.position.x + 22.0 + float(col) * (r.size.x * 0.47)
 		var ry := r.position.y + 22.0 + float(row) * 42.0
 		rects.append(Rect2(rx, ry, r.size.x * 0.43, 34.0))
 	return rects
+
+func _queue_redraw_all() -> void:
+	if _canvas:
+		_canvas.queue_redraw()
+	if _box_clip:
+		_box_clip.queue_redraw()
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_time += dt
 	_phase_timer += dt
 
+	var was_anim := _invuln_timer > 0.0 or _boss_shake > 0.0 or _boss_flash > 0.0 or _screen_flash > 0.0 or _valor_flash_timer > 0.0
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(0.0, _invuln_timer - dt)
 	if _boss_shake > 0.0:
@@ -362,15 +369,19 @@ func _process(delta: float) -> void:
 		_valor_flash_timer = maxf(0.0, _valor_flash_timer - dt)
 
 	_sync_box_targets()
-	_current_box_rect.position = _current_box_rect.position.lerp(_target_box_rect.position, minf(1.0, dt * 12.0))
-	_current_box_rect.size = _current_box_rect.size.lerp(_target_box_rect.size, minf(1.0, dt * 12.0))
-	_sync_box_clip_geometry()
+	var box_moving := not _current_box_rect.is_equal_approx(_target_box_rect)
+	if box_moving:
+		_current_box_rect.position = _current_box_rect.position.lerp(_target_box_rect.position, minf(1.0, dt * 12.0))
+		_current_box_rect.size = _current_box_rect.size.lerp(_target_box_rect.size, minf(1.0, dt * 12.0))
+		_sync_box_clip_geometry()
 
+	var active_phase := false
 	match phase:
 		Phase.INTRO:
 			if _phase_timer >= 1.15:
 				_enter_menu()
 		Phase.VALOR_MINIGAME:
+			active_phase = true
 			if not _valor_hit_done:
 				_valor_cursor += dt * 1.45
 				if _valor_cursor >= 1.05:
@@ -390,15 +401,15 @@ func _process(delta: float) -> void:
 			if _phase_timer >= 1.05:
 				_start_dodge_wave(current_wave)
 		Phase.DODGING:
+			active_phase = true
 			_update_dodge_wave(dt)
 		Phase.VICTORY:
+			active_phase = _phase_timer < 1.75
 			if _phase_timer >= 1.85:
 				_complete_battle()
 
-	if _canvas:
-		_canvas.queue_redraw()
-	if _box_clip:
-		_box_clip.queue_redraw()
+	if active_phase or box_moving or was_anim:
+		_queue_redraw_all()
 
 func _is_mercy_ready() -> bool:
 	return current_wave >= WAVES.size() or mercy_progress >= 100.0
@@ -421,13 +432,13 @@ func _enter_menu() -> void:
 			str(WAVES[current_wave]["name"]),
 			int(round(mercy_progress))
 		]
+	_queue_redraw_all()
 
 func _select_menu_action(idx: int) -> void:
 	_menu_index = clampi(idx, 0, 3)
 	_play_sfx(_sfx_select, 1.15)
 	match _menu_index:
 		0:
-			# VALOR: barra de pulso luminoso (no violento)
 			phase = Phase.VALOR_MINIGAME
 			_phase_timer = 0.0
 			_valor_cursor = -1.0
@@ -439,6 +450,7 @@ func _select_menu_action(idx: int) -> void:
 		2:
 			if items.is_empty():
 				_dialog_text = "* Tu mochila escolar está vacía. Usa VALOR o ACTUAR."
+				_queue_redraw_all()
 				return
 			phase = Phase.SUB_ITEM
 			_phase_timer = 0.0
@@ -448,6 +460,7 @@ func _select_menu_action(idx: int) -> void:
 				advance_to_victory()
 			else:
 				_dialog_text = "* Calma al %d%% (%d/%d oleadas). Sigue con VALOR o ACTUAR." % [int(round(mercy_progress)), current_wave, WAVES.size()]
+	_queue_redraw_all()
 
 func _resolve_valor_strike(missed: bool = false) -> void:
 	if _valor_hit_done:
@@ -480,6 +493,7 @@ func _activate_act_option(idx: int) -> void:
 	_play_sfx(_sfx_heal, 1.08)
 	phase = Phase.DIALOG_RESULT
 	_phase_timer = 0.0
+	_queue_redraw_all()
 
 func _use_item_at(idx: int) -> void:
 	if idx < 0 or idx >= items.size():
@@ -492,6 +506,7 @@ func _use_item_at(idx: int) -> void:
 	_play_sfx(_sfx_heal, 1.15)
 	phase = Phase.DIALOG_RESULT
 	_phase_timer = 0.0
+	_queue_redraw_all()
 
 func _begin_boss_speech() -> void:
 	if current_wave >= WAVES.size():
@@ -501,6 +516,7 @@ func _begin_boss_speech() -> void:
 	_phase_timer = 0.0
 	if _boss_quote.is_empty():
 		_boss_quote = str(WAVES[current_wave]["quote"])
+	_queue_redraw_all()
 
 func _start_dodge_wave(wave_idx: int) -> void:
 	current_wave = clampi(wave_idx, 0, WAVES.size() - 1)
@@ -527,6 +543,7 @@ func _start_dodge_wave(wave_idx: int) -> void:
 		_soul_grounded = false
 	_soul_vel = Vector2.ZERO
 	_soul_prev_pos = _soul_pos
+	_queue_redraw_all()
 
 func advance_to_victory() -> void:
 	if phase == Phase.VICTORY:
@@ -539,6 +556,7 @@ func advance_to_victory() -> void:
 	_boss_quote = "Tal vez sí haya otra manera de estar aquí sin pelear."
 	_dialog_text = "* Superaste el Duelo del Corazón. Titanor baja los brazos."
 	_play_sfx(_sfx_heal, 1.0)
+	_queue_redraw_all()
 
 func _complete_battle() -> void:
 	if _emitted_finished:
@@ -578,7 +596,6 @@ func _update_dodge_wave(dt: float) -> void:
 		_enter_menu()
 
 func _update_soul(dt: float) -> void:
-	_soul_prev_pos = _soul_pos
 	var move_x := 0.0
 	var move_y := 0.0
 	if Input.is_action_pressed("move_left") or Input.is_action_pressed("ui_left") or Input.is_key_pressed(KEY_A):
@@ -606,7 +623,6 @@ func _update_soul(dt: float) -> void:
 		var spd := 125.0 if focus else 195.0
 		_soul_pos += v * spd * dt
 	else:
-		# Azul (gravedad + salto con coyote time y jump buffer para comodidad en móvil/PC)
 		var h_spd := 130.0 if focus else 190.0
 		_soul_pos.x += clampf(move_x, -1.0, 1.0) * h_spd * dt
 		if _coyote_timer > 0.0:
@@ -644,6 +660,7 @@ func _update_soul(dt: float) -> void:
 	_soul_pos.x = clampf(_soul_pos.x, inner.position.x, inner.end.x)
 	_soul_pos.y = clampf(_soul_pos.y, inner.position.y, inner.end.y)
 	_soul_speed_now = (_soul_pos - _soul_prev_pos).length() / maxf(0.001, dt)
+	_soul_prev_pos = _soul_pos
 
 func _spawn_wave_patterns(pattern: String, dt: float) -> void:
 	var touch_comfort := 0.88 if MobileControls.is_touch_device() else 1.0
@@ -683,7 +700,6 @@ func _spawn_wave_patterns(pattern: String, dt: float) -> void:
 				var vx := (172.0 if from_l else -172.0) * sp_mult
 				_add_rect_bullet(Vector2(bx, b.end.y - bar_h * 0.5), Vector2(vx, 0), Vector2(14, bar_h), "white")
 				if _spawn_step % 3 == 0:
-					# Barra superior decorativa/reto con hueco inferior claro para pasar por debajo
 					_add_rect_bullet(Vector2(bx, b.position.y + 24.0), Vector2(vx, 0), Vector2(14, 48.0), "white")
 
 		"aimed_blasters":
@@ -776,9 +792,9 @@ func _spawn_wave_patterns(pattern: String, dt: float) -> void:
 					_add_beam(Vector2(c.x, b.position.y - 36.0), PI * 0.5, 22.0, 420.0, 0.78 / touch_comfort, 0.28, "white")
 				else:
 					var tl := Vector2(b.position.x - 28.0, b.position.y - 28.0)
-					var tr := Vector2(b.end.x + 28.0, b.position.y - 28.0)
+					var top_right := Vector2(b.end.x + 28.0, b.position.y - 28.0)
 					_add_beam(tl, (c - tl).angle(), 22.0, 460.0, 0.80 / touch_comfort, 0.28, "white")
-					_add_beam(tr, (c - tr).angle(), 22.0, 460.0, 0.80 / touch_comfort, 0.28, "white")
+					_add_beam(top_right, (c - top_right).angle(), 22.0, 460.0, 0.80 / touch_comfort, 0.28, "white")
 			_spawn_accum_b += dt
 			if _spawn_accum_b >= 0.55:
 				_spawn_accum_b = 0.0
@@ -993,6 +1009,7 @@ func _input(event: InputEvent) -> void:
 					_drag_touch_id = -1
 				if st.index == _jump_touch_id:
 					_jump_touch_id = -1
+			_mark_handled()
 		elif event is InputEventScreenDrag and is_real_touch:
 			var sd := event as InputEventScreenDrag
 			if sd.index == _drag_touch_id:
@@ -1004,6 +1021,7 @@ func _input(event: InputEvent) -> void:
 					_soul_pos.y = clampf(_soul_pos.y + delta_drag.y, _current_box_rect.position.y + pad, _current_box_rect.end.y - pad)
 				elif delta_drag.y < -12.0:
 					_jump_buffer_timer = 0.14
+			_mark_handled()
 		elif event is InputEventKey and event.pressed and not event.echo:
 			if soul_mode == SoulMode.BLUE and event.keycode in [KEY_UP, KEY_W, KEY_SPACE, KEY_Z]:
 				_jump_buffer_timer = 0.14
@@ -1012,7 +1030,6 @@ func _input(event: InputEvent) -> void:
 				_jump_buffer_timer = 0.14
 		return
 
-	# Navegación de menú / submenú / diálogo / valor / derrota
 	var trigger_confirm := false
 	var trigger_back := false
 	var nav_dx := 0
@@ -1035,11 +1052,11 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_A, JOY_BUTTON_START: trigger_confirm = true
 			JOY_BUTTON_B, JOY_BUTTON_X: trigger_back = true
 	elif (is_real_mouse and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and is_real_touch and (event as InputEventScreenTouch).pressed):
-		var p_pos: Vector2 = (event as InputEventMouseButton).position if event is InputEventMouseButton else (event as InputEventScreenTouch).position
+		var ptr_pos: Vector2 = (event as InputEventMouseButton).position if event is InputEventMouseButton else (event as InputEventScreenTouch).position
 		var now_ms := Time.get_ticks_msec()
 		if (now_ms - _pointer_cooldown_ms) >= 120:
 			_pointer_cooldown_ms = now_ms
-			_handle_pointer_press(p_pos)
+			_handle_pointer_press(ptr_pos)
 			_mark_handled()
 		return
 
@@ -1047,6 +1064,7 @@ func _input(event: InputEvent) -> void:
 		if nav_dx != 0:
 			_menu_index = posmod(_menu_index + nav_dx, 4)
 			_play_sfx(_sfx_select, 1.0)
+			_queue_redraw_all()
 			_mark_handled()
 		elif trigger_confirm:
 			_select_menu_action(_menu_index)
@@ -1057,6 +1075,7 @@ func _input(event: InputEvent) -> void:
 			var step := nav_dx + nav_dy * 2
 			_sub_index = posmod(_sub_index + step, maxi(1, count))
 			_play_sfx(_sfx_select, 1.0)
+			_queue_redraw_all()
 			_mark_handled()
 		elif trigger_back:
 			_enter_menu()
@@ -1085,6 +1104,9 @@ func _input(event: InputEvent) -> void:
 		_mark_handled()
 	elif phase == Phase.DEFEAT and trigger_confirm:
 		_retry_current_wave()
+		_mark_handled()
+	elif phase == Phase.VICTORY and trigger_confirm and _phase_timer >= 0.45:
+		_complete_battle()
 		_mark_handled()
 
 func _handle_pointer_press(pos: Vector2) -> void:
@@ -1136,10 +1158,8 @@ func _on_canvas_draw() -> void:
 	var cx := sr.get_center().x
 	var font := ThemeDB.fallback_font
 
-	# 1. Fondo negro absoluto Undertale
 	_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 1))
 
-	# 2. Encabezado discreto de progreso dentro del safe area
 	var hdr := "DUELO DEL CORAZÓN  ·  OLEADA %d/%d  ·  CALMA %d%%" % [
 		mini(current_wave + 1, WAVES.size()), WAVES.size(),
 		int(round(mercy_progress))
@@ -1147,7 +1167,6 @@ func _on_canvas_draw() -> void:
 	if font:
 		_canvas.draw_string(font, Vector2(sr.position.x, sr.position.y + 18.0), hdr, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 11, Color(0.75, 0.78, 0.85, 0.88))
 
-	# 3. Jefe monocromo Titanor arriba del cuadro
 	if phase != Phase.DEFEAT:
 		var shake_off := Vector2(sin(_time * 48.0) * _boss_shake, cos(_time * 38.0) * _boss_shake * 0.5)
 		var breath_y := sin(_time * 2.8) * 3.0
@@ -1157,19 +1176,16 @@ func _on_canvas_draw() -> void:
 		var w_col := Color(0.94, 0.94, 0.96, b_alpha)
 		BossRendererClass.draw_boss_silhouette(_canvas, 5, boss_pos, _time, g_col, w_col, false, false, 1.02)
 
-		# Ojo brillante estilo Undertale (cian/dorado pulsante en oleadas intensas)
 		if current_wave >= 2 and phase != Phase.VICTORY:
 			var eye_col := Color(0.22, 0.92, 1.0, 0.92) if int(_time * 10.0) % 2 == 0 else Color(1.0, 0.90, 0.30, 0.92)
 			_canvas.draw_circle(boss_pos + Vector2(-9.0, -54.0), 4.5, eye_col)
 			_canvas.draw_circle(boss_pos + Vector2(-9.0, -54.0), 9.0, Color(eye_col.r, eye_col.g, eye_col.b, 0.25))
 
-		# Destello dorado sobre Titanor en acción VALOR
 		if _valor_flash_timer > 0.0:
 			var va := clampf(_valor_flash_timer / 0.55, 0.0, 1.0)
 			_canvas.draw_line(boss_pos + Vector2(-42, -78), boss_pos + Vector2(42, 4), Color(1.0, 0.92, 0.38, va), 4.0)
 			_canvas.draw_line(boss_pos + Vector2(42, -78), boss_pos + Vector2(-42, 4), Color(1.0, 0.96, 0.65, va), 2.5)
 
-		# Globo de diálogo blanco del jefe a la derecha
 		if (phase == Phase.BOSS_SPEECH or phase == Phase.VICTORY) and not _boss_quote.is_empty():
 			var bbl_x := minf(sr.end.x - 208.0, cx + 64.0)
 			var bbl := Rect2(bbl_x, sr.position.y + 44.0, 200.0, 72.0)
@@ -1178,12 +1194,10 @@ func _on_canvas_draw() -> void:
 			if font:
 				_canvas.draw_multiline_string(font, bbl.position + Vector2(10, 18), _boss_quote, HORIZONTAL_ALIGNMENT_LEFT, bbl.size.x - 18.0, 10, 4, Color(0.06, 0.06, 0.08))
 
-	# 4. Cuadro de Batalla con borde blanco de 4px
 	var br := _current_box_rect
 	_canvas.draw_rect(br, Color(0, 0, 0, 1))
 	_canvas.draw_rect(br, Color.WHITE, false, 3.5)
 
-	# 5. Contenido interior según fase (hazards/soul de DODGING se dibujan en _box_clip)
 	match phase:
 		Phase.INTRO, Phase.MENU, Phase.DIALOG_RESULT, Phase.VICTORY:
 			if font:
@@ -1221,7 +1235,6 @@ func _on_canvas_draw() -> void:
 				_canvas.draw_string(font, Vector2(sr.position.x, br.position.y + 42), "Tomaste un respiro", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 18, Color(1.0, 0.86, 0.32))
 				_canvas.draw_string(font, Vector2(sr.position.x, br.position.y + 82), "Toca o pulsa Espacio para reintentar esta oleada con 92 HP", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 12, Color.WHITE)
 
-	# 6. Barra inferior de HP y 4 botones Undertale
 	_draw_bottom_hud(sz, font)
 
 	if allow_standalone_exit:
@@ -1250,7 +1263,6 @@ func _draw_valor_gauge(br: Rect2, font: Font) -> void:
 	var right_x := br.end.x - 28.0
 	var mid_x := (left_x + right_x) * 0.5
 	_canvas.draw_rect(Rect2(left_x, cy - 22.0, right_x - left_x, 44.0), Color(0.10, 0.14, 0.22), false, 2.0)
-	# Zonas concéntricas verdes/doradas hacia el centro
 	_canvas.draw_rect(Rect2(mid_x - 60.0, cy - 18.0, 120.0, 36.0), Color(0.18, 0.55, 0.28, 0.45))
 	_canvas.draw_rect(Rect2(mid_x - 16.0, cy - 18.0, 32.0, 36.0), Color(0.95, 0.85, 0.25, 0.70))
 	var bar_x := lerpf(left_x, right_x, clampf((_valor_cursor + 1.0) * 0.5, 0.0, 1.0))
@@ -1327,7 +1339,7 @@ func _draw_soul_heart(off: Vector2 = Vector2.ZERO) -> void:
 			if row_str[c] == "1":
 				_box_clip.draw_rect(Rect2(ox + float(c) * px, oy + float(r) * px, px + 0.3, px + 0.3), col)
 
-func _draw_bottom_hud(sz: Vector2, font: Font) -> void:
+func _draw_bottom_hud(_sz: Vector2, font: Font) -> void:
 	var sr := _get_safe_rect()
 	var gs := _get_game_settings()
 	var is_fem := gs != null and int(gs.get("selected_character")) == 1

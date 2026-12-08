@@ -1,10 +1,6 @@
 extends Control
 class_name CreditsScreen
 
-## Pantalla de Créditos en formato cinematográfico 3:4 basada en README.md.
-## Reproduce `res://assets/video/creditos_readme_3x4.ogv` si está disponible, o bien ejecuta
-## el roll en vivo de `README.md` (también usado para grabar dicho video 3:4).
-
 signal closed
 signal roll_finished
 
@@ -73,7 +69,6 @@ static func load_readme_text() -> String:
 
 static func _clean_md_inline(raw: String) -> String:
 	var s := raw.strip_edges()
-	# Convertir [texto](url) -> texto
 	while true:
 		var lb := s.find("[")
 		if lb < 0:
@@ -145,7 +140,6 @@ func _build_ui() -> void:
 	_root_vbox.add_theme_constant_override("separation", 6)
 	add_child(_root_vbox)
 
-	# Barra superior compacta de controles (pausa/reinicio/cerrar)
 	var top_bar := HBoxContainer.new()
 	top_bar.name = "CreditsTopBar"
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -161,7 +155,7 @@ func _build_ui() -> void:
 
 	_btn_play_pause = Button.new()
 	_btn_play_pause.text = "⏸ Pausa"
-	_btn_play_pause.custom_minimum_size = Vector2(88, 34)
+	_btn_play_pause.custom_minimum_size = Vector2(88, 44)
 	_btn_play_pause.add_theme_font_size_override("font_size", 11)
 	_btn_play_pause.pressed.connect(_toggle_play_pause)
 	top_bar.add_child(_btn_play_pause)
@@ -169,7 +163,7 @@ func _build_ui() -> void:
 
 	_btn_restart = Button.new()
 	_btn_restart.text = "↺ Reiniciar"
-	_btn_restart.custom_minimum_size = Vector2(92, 34)
+	_btn_restart.custom_minimum_size = Vector2(92, 44)
 	_btn_restart.add_theme_font_size_override("font_size", 11)
 	_btn_restart.pressed.connect(_restart_credits)
 	top_bar.add_child(_btn_restart)
@@ -178,7 +172,7 @@ func _build_ui() -> void:
 	_btn_fullscreen = Button.new()
 	_btn_fullscreen.name = "BtnCreditsFullscreen"
 	_btn_fullscreen.text = "⛶ Pantalla Completa"
-	_btn_fullscreen.custom_minimum_size = Vector2(142, 34)
+	_btn_fullscreen.custom_minimum_size = Vector2(142, 44)
 	_btn_fullscreen.add_theme_font_size_override("font_size", 11)
 	_btn_fullscreen.visible = not (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"))
 	_btn_fullscreen.pressed.connect(toggle_fullscreen)
@@ -188,7 +182,7 @@ func _build_ui() -> void:
 	_btn_close = Button.new()
 	_btn_close.name = "BtnCreditsClose"
 	_btn_close.text = "✕ Cerrar"
-	_btn_close.custom_minimum_size = Vector2(88, 34)
+	_btn_close.custom_minimum_size = Vector2(88, 44)
 	_btn_close.add_theme_font_size_override("font_size", 11)
 	_btn_close.pressed.connect(_close)
 	top_bar.add_child(_btn_close)
@@ -205,12 +199,11 @@ func _build_ui() -> void:
 	_btn_exit_fullscreen.offset_left = -196.0
 	_btn_exit_fullscreen.offset_top = 10.0
 	_btn_exit_fullscreen.offset_right = -10.0
-	_btn_exit_fullscreen.offset_bottom = 44.0
+	_btn_exit_fullscreen.offset_bottom = 54.0
 	_btn_exit_fullscreen.add_theme_font_size_override("font_size", 11)
 	_btn_exit_fullscreen.pressed.connect(toggle_fullscreen)
 	add_child(_btn_exit_fullscreen)
 
-	# Contenedor estricto 3:4 (ratio = 0.75)
 	_aspect_box = AspectRatioContainer.new()
 	_aspect_box.name = "CreditsAspect3x4"
 	_aspect_box.ratio = RATIO_3_4
@@ -292,9 +285,9 @@ func _build_live_roll_nodes() -> void:
 	_roll_container.name = "CreditsRollContent"
 	_roll_container.add_theme_constant_override("separation", 8)
 	_roll_container.position = Vector2(18, 520)
+	_roll_container.minimum_size_changed.connect(_recompute_roll_bounds)
 	_stage_ctrl.add_child(_roll_container)
 
-	# Cabecera con escudos institucionales
 	var logos := HBoxContainer.new()
 	logos.alignment = BoxContainer.ALIGNMENT_CENTER
 	logos.add_theme_constant_override("separation", 18)
@@ -302,12 +295,12 @@ func _build_live_roll_nodes() -> void:
 	for logo_path in ["res://assets/logos/cobaem-logo.jpeg", "res://icon.jpeg"]:
 		var logo_tex := AssetLoader.load_texture(logo_path)
 		if logo_tex != null:
-			var tr := TextureRect.new()
-			tr.texture = logo_tex
-			tr.custom_minimum_size = Vector2(72, 72)
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			logos.add_child(tr)
+			var tex_rect := TextureRect.new()
+			tex_rect.texture = logo_tex
+			tex_rect.custom_minimum_size = Vector2(72, 72)
+			tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			logos.add_child(tex_rect)
 
 	var sub_hdr := Label.new()
 	sub_hdr.text = "COLEGIO DE BACHILLERES DEL ESTADO DE MÉXICO\nPLANTEL CEMSaD 22 ENTHAVI · TEMOAYA"
@@ -349,6 +342,7 @@ func _build_live_roll_nodes() -> void:
 	_roll_container.add_child(end_lbl)
 
 	_recompute_roll_bounds()
+	call_deferred("_recompute_roll_bounds")
 
 func _recompute_roll_bounds() -> void:
 	if _roll_container == null or _stage_ctrl == null:
@@ -383,14 +377,13 @@ func _update_safe_layout() -> void:
 		_btn_exit_fullscreen.offset_top = ins.position.y + 4.0
 		_btn_exit_fullscreen.offset_right = -ins.size.x - 4.0
 		_btn_exit_fullscreen.offset_left = -ins.size.x - 190.0
-		_btn_exit_fullscreen.offset_bottom = ins.position.y + 38.0
+		_btn_exit_fullscreen.offset_bottom = ins.position.y + 48.0
 	_recompute_roll_bounds()
 
 func _process(delta: float) -> void:
 	if not _is_live_rolling or _is_paused_video or _roll_container == null:
 		return
-	var cur_comb_h := _roll_container.get_combined_minimum_size().y
-	if absf(cur_comb_h - _last_comb_h) > 4.0 or absf(_roll_end_y - _roll_start_y) < 10.0:
+	if absf(_roll_end_y - _roll_start_y) < 10.0:
 		_recompute_roll_bounds()
 	_roll_elapsed += delta
 	var frac := clampf(_roll_elapsed / _roll_duration, 0.0, 1.0)

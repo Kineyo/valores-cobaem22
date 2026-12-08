@@ -3,10 +3,6 @@ class_name StoryCutscene
 
 const BossRendererClass := preload("res://scripts/boss_renderer.gd")
 
-## Controlador Cinemático para el Modo Historia de "Campeones de los Valores".
-## Despliega diálogos educativos, retratos pixel-art y trasfondo del CEMSaD 22 ENTHAVI.
-## Optimizado para pantalla táctil, ratón, teclado y mando (multiplataforma).
-
 signal cutscene_finished
 
 @onready var chapter_title_label: Label = %ChapterTitleLabel
@@ -30,6 +26,7 @@ var _full_text: String = ""
 var _visible_chars: float = 0.0
 var _chars_per_second: float = 38.0
 var _current_portrait_id: String = ""
+var _current_emotion: String = "neutral"
 var _last_input_was_gamepad: bool = false
 var _finishing: bool = false
 var _last_pointer_advance_ms: int = -1000
@@ -49,17 +46,22 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-	btn_next.pressed.connect(_advance_dialogue)
+	btn_next.pressed.connect(_advance_dialogue.bind(false))
 	btn_skip.pressed.connect(_skip_cutscene)
 	UiJuice.attach_button(btn_next, sfx_blip)
 	UiJuice.attach_button(btn_skip, sfx_blip)
+
+	if dialog_panel:
+		dialog_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+		dialog_panel.gui_input.connect(_on_dialog_panel_gui_input)
 
 	if portrait_canvas:
 		portrait_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		portrait_canvas.clip_contents = true
 		portrait_canvas.draw.connect(_on_portrait_draw)
 
-	get_viewport().size_changed.connect(_adjust_layout_for_viewport)
+	if get_viewport():
+		get_viewport().size_changed.connect(_adjust_layout_for_viewport)
 	_adjust_layout_for_viewport()
 
 	if _game_settings and _game_settings.has_method("duck_music"):
@@ -122,12 +124,12 @@ func _start_display() -> void:
 func _is_female_selected() -> bool:
 	var gs := _game_settings
 	if gs and "selected_character" in gs:
-		return int(gs.selected_character) == 1
+		return int(gs.get("selected_character")) == 1
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree and (ml as SceneTree).root:
 		var root_gs := (ml as SceneTree).root.get_node_or_null("GameSettings")
 		if root_gs and "selected_character" in root_gs:
-			return int(root_gs.selected_character) == 1
+			return int(root_gs.get("selected_character")) == 1
 	return false
 
 func _show_node(idx: int) -> void:
@@ -149,10 +151,10 @@ func _show_node(idx: int) -> void:
 		if node_data.has("text_f"):
 			_full_text = str(node_data.get("text_f", _full_text))
 	_current_portrait_id = node_data.get("portrait", "narrator")
+	_current_emotion = str(node_data.get("emotion", "neutral")).to_lower()
 
 	if speaker_name_label:
 		speaker_name_label.text = speaker
-		# Color temático según el orador
 		if "Guardián" in speaker or "Guardiana" in speaker:
 			speaker_name_label.modulate = Color(1.0, 0.90, 0.40)
 		elif "Narrador" in speaker:
@@ -164,7 +166,7 @@ func _show_node(idx: int) -> void:
 		elif "Apatyx" in speaker or "Desperdicius" in speaker or "Superbus" in speaker or "Murmullus" in speaker or "Plagiatrix" in speaker or "Titanor" in speaker:
 			speaker_name_label.modulate = Color(1.0, 0.45, 0.50)
 		else:
-			speaker_name_label.modulate = Color(0.45, 0.95, 0.75) # Alumnos secundarios
+			speaker_name_label.modulate = Color(0.45, 0.95, 0.75)
 
 	if progress_label:
 		progress_label.text = "%d / %d" % [_current_index + 1, _dialogue_nodes.size()]
@@ -239,6 +241,10 @@ func _update_button_prompts() -> void:
 			btn_skip.text = "Saltar (Esc)"
 
 func _process(delta: float) -> void:
+	if _skip_confirm_until_ms > 0 and Time.get_ticks_msec() > _skip_confirm_until_ms:
+		_skip_confirm_until_ms = 0
+		_update_button_prompts()
+
 	if _is_typing and dialogue_label:
 		_visible_chars += _chars_per_second * delta
 		var char_count: int = int(_visible_chars)
@@ -247,7 +253,6 @@ func _process(delta: float) -> void:
 			if char_count % 3 == 0 and sfx_blip and char_count < _full_text.length():
 				sfx_blip.pitch_scale = clampf(_base_blip_pitch + randf_range(-0.08, 0.08), 0.65, 1.75)
 				sfx_blip.play()
-			# Asegurar que el scroll vertical acompañe al texto mecanografiado
 			var v_scroll := dialogue_label.get_v_scroll_bar()
 			if v_scroll:
 				v_scroll.value = v_scroll.max_value
@@ -256,8 +261,10 @@ func _process(delta: float) -> void:
 			dialogue_label.visible_characters = -1
 			_is_typing = false
 
+func _on_dialog_panel_gui_input(event: InputEvent) -> void:
+	_gui_input(event)
+
 func _gui_input(event: InputEvent) -> void:
-	# 1. Teclado / Clic / Toque físico en panel (filtrando emulación de ratón desde toque)
 	var is_real_mouse: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION
 	var is_real_touch: bool = event is InputEventScreenTouch and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION
 	if is_real_mouse or is_real_touch:
@@ -270,7 +277,6 @@ func _mark_input_handled() -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	# 1. Teclado
 	if event is InputEventKey and event.pressed and not event.echo:
 		_last_input_was_gamepad = false
 		_update_button_prompts()
@@ -283,7 +289,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mark_input_handled()
 			return
 
-	# 2. Gamepad / Mando
 	if event is InputEventJoypadButton and event.pressed:
 		_last_input_was_gamepad = true
 		_update_button_prompts()
@@ -296,7 +301,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mark_input_handled()
 			return
 
-	# 3. Mapeos de acción comunes
 	if event.is_action_pressed("attack") or event.is_action_pressed("ui_accept"):
 		_advance_dialogue()
 		_mark_input_handled()
@@ -306,7 +310,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mark_input_handled()
 		return
 
-	# 4. Toque / Ratón genérico no capturado por botones (filtrando emulación touch->mouse)
 	var is_real_mouse: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION
 	var is_real_touch: bool = event is InputEventScreenTouch and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION
 	if is_real_mouse or is_real_touch:
@@ -324,7 +327,6 @@ func _advance_dialogue(from_pointer: bool = false) -> void:
 			return
 		_last_pointer_advance_ms = now_ms
 	if _is_typing:
-		# Completar inmediatamente el texto en pantalla
 		_is_typing = false
 		if dialogue_label:
 			dialogue_label.visible_characters = -1
@@ -362,9 +364,11 @@ func _finish() -> void:
 		btn_skip.disabled = true
 	if _game_settings and _game_settings.has_method("duck_music"):
 		_game_settings.duck_music(false)
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 0.0, 0.22)
-	await tw.finished
+	if is_inside_tree():
+		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_property(self, "modulate:a", 0.0, 0.22)
+		await tw.finished
 	if is_instance_valid(self):
 		cutscene_finished.emit()
 		queue_free()
@@ -386,7 +390,7 @@ func _get_portrait_texture(p: String) -> Texture2D:
 		path = "res://assets/portraits/diego_computo.png"
 	elif "sofia" in p:
 		path = "res://assets/portraits/sofia_direccion.png"
-	elif "alejandro" in p or "emiliano" in p:
+	elif "alejandro" in p:
 		path = "res://assets/portraits/alejandro_cancha.png"
 	elif "desinteres" in p or "maestro" in p:
 		if "redeem" in p:
@@ -411,23 +415,32 @@ func _get_portrait_texture(p: String) -> Texture2D:
 				return fb_tex
 	return null
 
-## Renderizado pixel-art de los retratos de personajes y antivalores
 func _on_portrait_draw() -> void:
 	if portrait_canvas == null:
 		return
-	var size: Vector2 = portrait_canvas.size
-	var cx: float = size.x * 0.5
-	var cy: float = size.y * 0.5
+	var canvas_size: Vector2 = portrait_canvas.size
+	var cx: float = canvas_size.x * 0.5
+	var cy: float = canvas_size.y * 0.5
 
-	# Fondo pizarra claro institucional para que cabellos negros y trazos pixel-art contrasten nítidos
-	portrait_canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.27, 0.36, 1.0))
+	var frame_col := Color(0.84, 0.69, 0.36)
+	var bg_top := Color(0.24, 0.27, 0.36, 1.0)
+	if _current_emotion in ["angry", "menacing_fury", "fearful"]:
+		frame_col = Color(0.92, 0.36, 0.42)
+		bg_top = Color(0.28, 0.20, 0.28, 1.0)
+	elif _current_emotion in ["happy", "joyful", "proud_firm"]:
+		frame_col = Color(0.95, 0.85, 0.38)
+		bg_top = Color(0.22, 0.29, 0.36, 1.0)
+	elif _current_emotion in ["sad", "scared"]:
+		frame_col = Color(0.55, 0.72, 0.92)
+		bg_top = Color(0.20, 0.24, 0.34, 1.0)
+
+	portrait_canvas.draw_rect(Rect2(Vector2.ZERO, size), bg_top)
 	portrait_canvas.draw_rect(Rect2(Vector2(0.0, size.y * 0.58), Vector2(size.x, size.y * 0.42)), Color(0.18, 0.20, 0.28, 1.0))
-	portrait_canvas.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(0.84, 0.69, 0.36), false, 2.0)
+	portrait_canvas.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), frame_col, false, 2.0)
 	portrait_canvas.draw_rect(Rect2(Vector2(5, 5), size - Vector2(10, 10)), Color(0.48, 0.14, 0.22, 0.85), false, 1.0)
 
 	var p := _current_portrait_id.to_lower()
 
-	# 0. Si existe un archivo PNG de retrato pixel art en assets/portraits/, dibujarlo centrado conservando proporción
 	var portrait_png := _get_portrait_texture(p)
 	if portrait_png:
 		var inner_pad := 6.0
@@ -441,42 +454,32 @@ func _on_portrait_draw() -> void:
 		var draw_h := th * sc
 		var dst_x := (size.x - draw_w) * 0.5 + _portrait_draw_offset.x
 		var dst_y := size.y - inner_pad - draw_h + _portrait_draw_offset.y
-		portrait_canvas.draw_texture_rect(portrait_png, Rect2(dst_x, dst_y, draw_w, draw_h), false)
+		var tint := Color(0.88, 0.90, 0.98) if _current_emotion in ["sad", "scared"] else Color.WHITE
+		portrait_canvas.draw_texture_rect(portrait_png, Rect2(dst_x, dst_y, draw_w, draw_h), false, tint)
 		return
 
-	# -------------------------------------------------------------------------
-	# 1. HÉROE / HEROÍNA COBAEM (Guardián / Guardiana de los Valores)
-	# -------------------------------------------------------------------------
 	if "player" in p or "guardian" in p or "guardiana" in p:
 		var is_fem_draw := _is_female_selected()
-		# Hombros y suéter guinda institucional
 		portrait_canvas.draw_rect(Rect2(cx - 30, size.y - 32, 60, 30), Color(0.48, 0.12, 0.20))
-		# Cuello camisa blanca y corbata / moño escolar oro
 		portrait_canvas.draw_polygon(PackedVector2Array([Vector2(cx - 10, size.y - 32), Vector2(cx + 10, size.y - 32), Vector2(cx, size.y - 18)]), [Color(0.95, 0.95, 0.95)])
 		if is_fem_draw:
 			portrait_canvas.draw_rect(Rect2(cx - 8, size.y - 28, 16, 6), Color(0.90, 0.75, 0.25))
 		else:
 			portrait_canvas.draw_rect(Rect2(cx - 3, size.y - 28, 6, 18), Color(0.90, 0.75, 0.25))
-		# Rostro
 		portrait_canvas.draw_rect(Rect2(cx - 20, cy - 24, 40, 38), Color(0.95, 0.78, 0.62))
-		# Cabello castaño (mechones largos si es femenino)
 		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 36, 48, 18), Color(0.28, 0.16, 0.10))
 		var lock_h := 34.0 if is_fem_draw else 20.0
 		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 24, 8, lock_h), Color(0.28, 0.16, 0.10))
 		portrait_canvas.draw_rect(Rect2(cx + 16, cy - 24, 8, lock_h), Color(0.28, 0.16, 0.10))
-		# Ojos y expresión según emoción
-		if "celebrate" in p:
-			# Ojos de arco jubiloso
+		if "celebrate" in p or _current_emotion in ["happy", "joyful"]:
 			portrait_canvas.draw_line(Vector2(cx - 12, cy - 8), Vector2(cx - 6, cy - 10), Color(0.15, 0.10, 0.08), 2.0)
 			portrait_canvas.draw_line(Vector2(cx + 6, cy - 10), Vector2(cx + 12, cy - 8), Color(0.15, 0.10, 0.08), 2.0)
 			portrait_canvas.draw_line(Vector2(cx - 8, cy + 6), Vector2(cx + 8, cy + 6), Color(0.75, 0.20, 0.25), 3.0)
-			# Estrellitas de júbilo
 			portrait_canvas.draw_rect(Rect2(cx - 28, cy - 26, 4, 4), Color(1.0, 0.90, 0.30))
 			portrait_canvas.draw_rect(Rect2(cx + 24, cy - 26, 4, 4), Color(1.0, 0.90, 0.30))
-		elif "attack" in p or "brave" in p:
+		elif "attack" in p or "brave" in p or _current_emotion in ["determined", "proud_firm", "angry"]:
 			portrait_canvas.draw_rect(Rect2(cx - 12, cy - 10, 6, 6), Color(0.15, 0.10, 0.08))
 			portrait_canvas.draw_rect(Rect2(cx + 6, cy - 10, 6, 6), Color(0.15, 0.10, 0.08))
-			# Cejas decididas
 			portrait_canvas.draw_line(Vector2(cx - 14, cy - 14), Vector2(cx - 6, cy - 11), Color(0.25, 0.12, 0.08), 2.0)
 			portrait_canvas.draw_line(Vector2(cx + 6, cy - 11), Vector2(cx + 14, cy - 14), Color(0.25, 0.12, 0.08), 2.0)
 			portrait_canvas.draw_line(Vector2(cx - 7, cy + 6), Vector2(cx + 7, cy + 6), Color(0.65, 0.25, 0.25), 2.0)
@@ -486,116 +489,86 @@ func _on_portrait_draw() -> void:
 			portrait_canvas.draw_rect(Rect2(cx + 6, cy - 10, 6, 6), Color(0.15, 0.10, 0.08))
 			portrait_canvas.draw_line(Vector2(cx - 8, cy + 6), Vector2(cx + 8, cy + 6), Color(0.65, 0.25, 0.25), 2.0)
 
-	# -------------------------------------------------------------------------
-	# 2. MATEO HERNÁNDEZ (Primer Semestre)
-	# -------------------------------------------------------------------------
 	elif "mateo" in p:
-		portrait_canvas.draw_rect(Rect2(cx - 28, size.y - 30, 56, 28), Color(0.35, 0.45, 0.60)) # Chaleco escolar
+		portrait_canvas.draw_rect(Rect2(cx - 28, size.y - 30, 56, 28), Color(0.35, 0.45, 0.60))
 		portrait_canvas.draw_rect(Rect2(cx - 18, cy - 22, 36, 36), Color(0.92, 0.75, 0.60))
-		portrait_canvas.draw_rect(Rect2(cx - 20, cy - 34, 40, 16), Color(0.20, 0.15, 0.12)) # Raya de lado
+		portrait_canvas.draw_rect(Rect2(cx - 20, cy - 34, 40, 16), Color(0.20, 0.15, 0.12))
 		portrait_canvas.draw_rect(Rect2(cx - 10, cy - 8, 5, 5), Color(0.12, 0.12, 0.15))
 		portrait_canvas.draw_rect(Rect2(cx + 5, cy - 8, 5, 5), Color(0.12, 0.12, 0.15))
-		if "sad" in p:
+		if "sad" in p or _current_emotion in ["sad", "scared"]:
 			portrait_canvas.draw_line(Vector2(cx - 6, cy + 8), Vector2(cx + 6, cy + 8), Color(0.5, 0.3, 0.3), 2.0)
-			portrait_canvas.draw_rect(Rect2(cx - 12, cy - 1, 3, 5), Color(0.4, 0.8, 1.0)) # Lágrima
+			portrait_canvas.draw_rect(Rect2(cx - 12, cy - 1, 3, 5), Color(0.4, 0.8, 1.0))
 		elif "support" in p:
 			portrait_canvas.draw_line(Vector2(cx - 6, cy + 5), Vector2(cx + 6, cy + 5), Color(0.65, 0.25, 0.25), 2.0)
-			# Libreta pequeña al hombro
 			portrait_canvas.draw_rect(Rect2(cx - 26, size.y - 20, 10, 12), Color(0.95, 0.90, 0.75))
 		else:
 			portrait_canvas.draw_line(Vector2(cx - 7, cy + 6), Vector2(cx + 7, cy + 6), Color(0.70, 0.25, 0.25), 2.0)
-			portrait_canvas.draw_rect(Rect2(cx - 12, cy + 2, 4, 2), Color(0.95, 0.60, 0.65, 0.8)) # Rubor
+			portrait_canvas.draw_rect(Rect2(cx - 12, cy + 2, 4, 2), Color(0.95, 0.60, 0.65, 0.8))
 			portrait_canvas.draw_rect(Rect2(cx + 8, cy + 2, 4, 2), Color(0.95, 0.60, 0.65, 0.8))
 
-	# -------------------------------------------------------------------------
-	# 3. VALERIA MORALES PEÑA (Tercer Semestre — Plaza Cívica)
-	# -------------------------------------------------------------------------
 	elif "valeria" in p:
 		portrait_canvas.draw_rect(Rect2(cx - 30, size.y - 30, 60, 28), Color(0.20, 0.55, 0.35))
 		portrait_canvas.draw_rect(Rect2(cx - 18, cy - 22, 36, 36), Color(0.95, 0.80, 0.65))
-		# Cabello castaño oscuro con broche esmeralda
 		portrait_canvas.draw_rect(Rect2(cx - 22, cy - 34, 44, 16), Color(0.18, 0.12, 0.10))
 		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 18, 6, 26), Color(0.18, 0.12, 0.10))
 		portrait_canvas.draw_rect(Rect2(cx + 18, cy - 18, 6, 26), Color(0.18, 0.12, 0.10))
-		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 26, 6, 6), Color(0.15, 0.75, 0.40)) # Broche esmeralda
+		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 26, 6, 6), Color(0.15, 0.75, 0.40))
 		portrait_canvas.draw_rect(Rect2(cx - 10, cy - 8, 5, 5), Color(0.10, 0.08, 0.08))
 		portrait_canvas.draw_rect(Rect2(cx + 5, cy - 8, 5, 5), Color(0.10, 0.08, 0.08))
-		if "sad" in p:
+		if "sad" in p or _current_emotion in ["sad", "scared"]:
 			portrait_canvas.draw_line(Vector2(cx - 6, cy + 8), Vector2(cx + 6, cy + 8), Color(0.5, 0.3, 0.3), 2.0)
-		elif "brave" in p:
+		elif "brave" in p or _current_emotion in ["determined", "proud_firm"]:
 			portrait_canvas.draw_line(Vector2(cx - 8, cy + 5), Vector2(cx + 8, cy + 5), Color(0.70, 0.25, 0.25), 2.5)
 		else:
 			portrait_canvas.draw_line(Vector2(cx - 7, cy + 6), Vector2(cx + 7, cy + 6), Color(0.75, 0.25, 0.25), 2.0)
 			portrait_canvas.draw_rect(Rect2(cx - 12, cy + 2, 4, 2), Color(0.95, 0.55, 0.60, 0.7))
 			portrait_canvas.draw_rect(Rect2(cx + 8, cy + 2, 4, 2), Color(0.95, 0.55, 0.60, 0.7))
 
-	# -------------------------------------------------------------------------
-	# 4. EMILIANO "MILO" CRUZ (Quinto Semestre — Baloncesto y Fair Play)
-	# -------------------------------------------------------------------------
-	elif "emiliano" in p:
+	elif "alejandro" in p:
 		portrait_canvas.draw_rect(Rect2(cx - 30, size.y - 30, 60, 28), Color(0.20, 0.50, 0.35))
 		portrait_canvas.draw_rect(Rect2(cx - 20, cy - 24, 40, 38), Color(0.90, 0.72, 0.55))
 		portrait_canvas.draw_rect(Rect2(cx - 22, cy - 36, 44, 16), Color(0.25, 0.18, 0.12))
-		# Cinta deportiva roja
 		portrait_canvas.draw_rect(Rect2(cx - 22, cy - 24, 44, 6), Color(0.90, 0.25, 0.25))
 		portrait_canvas.draw_rect(Rect2(cx - 11, cy - 8, 5, 5), Color(0.15, 0.12, 0.10))
 		portrait_canvas.draw_rect(Rect2(cx + 6, cy - 8, 5, 5), Color(0.15, 0.12, 0.10))
-		if "sad" in p:
+		if "sad" in p or _current_emotion in ["sad", "scared"]:
 			portrait_canvas.draw_line(Vector2(cx - 8, cy + 8), Vector2(cx + 8, cy + 8), Color(0.5, 0.25, 0.25), 2.0)
 		else:
 			portrait_canvas.draw_line(Vector2(cx - 8, cy + 6), Vector2(cx + 8, cy + 6), Color(0.65, 0.25, 0.25), 2.0)
-			# Balón de básquetbol icónico al hombro
 			portrait_canvas.draw_circle(Vector2(cx + 26, size.y - 18), 10.0, Color(0.95, 0.45, 0.15))
 			portrait_canvas.draw_line(Vector2(cx + 16, size.y - 18), Vector2(cx + 36, size.y - 18), Color(0.15, 0.10, 0.08), 1.5)
 
-	# -------------------------------------------------------------------------
-	# 5. SOFÍA VALDÉS (Quinto Semestre — Ciencias y Robótica)
-	# -------------------------------------------------------------------------
 	elif "sofia" in p:
 		portrait_canvas.draw_rect(Rect2(cx - 28, size.y - 30, 56, 28), Color(0.30, 0.45, 0.55))
 		portrait_canvas.draw_rect(Rect2(cx - 18, cy - 22, 36, 36), Color(0.95, 0.78, 0.62))
 		portrait_canvas.draw_rect(Rect2(cx - 22, cy - 34, 44, 18), Color(0.35, 0.22, 0.15))
-		portrait_canvas.draw_rect(Rect2(cx + 18, cy - 38, 12, 14), Color(0.35, 0.22, 0.15)) # Coleta
-		# Gafas cuadradas características
+		portrait_canvas.draw_rect(Rect2(cx + 18, cy - 38, 12, 14), Color(0.35, 0.22, 0.15))
 		portrait_canvas.draw_rect(Rect2(cx - 14, cy - 12, 10, 8), Color(0.20, 0.65, 0.85), false, 2.0)
 		portrait_canvas.draw_rect(Rect2(cx + 4, cy - 12, 10, 8), Color(0.20, 0.65, 0.85), false, 2.0)
 		portrait_canvas.draw_line(Vector2(cx - 4, cy - 8), Vector2(cx + 4, cy - 8), Color(0.20, 0.65, 0.85), 2.0)
-		if "sad" in p:
+		if "sad" in p or _current_emotion in ["sad", "scared"]:
 			portrait_canvas.draw_line(Vector2(cx - 6, cy + 8), Vector2(cx + 6, cy + 8), Color(0.5, 0.25, 0.25), 2.0)
 		else:
 			portrait_canvas.draw_line(Vector2(cx - 6, cy + 6), Vector2(cx + 6, cy + 6), Color(0.65, 0.25, 0.25), 2.0)
-			# Reflejo tecnológico en las gafas
-			portrait_canvas.draw_rect(Rect2(cx - 12, cy - 10, 3, 3), Color(0.85, 0.95, 1.0))
-			portrait_canvas.draw_rect(Rect2(cx + 6, cy - 10, 3, 3), Color(0.85, 0.95, 1.0))
 
-	# -------------------------------------------------------------------------
-	# 6. ALIANZA ESTUDIANTIL UNIDA (Acto VI: Mateo & Valeria & Sofía)
-	# -------------------------------------------------------------------------
 	elif "allies" in p or "united" in p:
-		# Fondo resplandeciente dorado de unión
 		portrait_canvas.draw_circle(Vector2(cx, cy - 4), 36.0, Color(1.0, 0.88, 0.40, 0.25))
-		# Silueta 1 (Izquierda: Mateo)
 		portrait_canvas.draw_rect(Rect2(cx - 36, cy - 6, 22, 28), Color(0.35, 0.45, 0.60))
 		portrait_canvas.draw_rect(Rect2(cx - 32, cy - 20, 16, 16), Color(0.92, 0.75, 0.60))
 		portrait_canvas.draw_rect(Rect2(cx - 34, cy - 26, 18, 8), Color(0.20, 0.15, 0.12))
 		portrait_canvas.draw_rect(Rect2(cx - 28, cy - 13, 3, 3), Color(0.1, 0.1, 0.1))
-		# Silueta 2 (Centro: Valeria)
 		portrait_canvas.draw_rect(Rect2(cx - 14, cy - 10, 28, 32), Color(0.20, 0.55, 0.35))
 		portrait_canvas.draw_rect(Rect2(cx - 11, cy - 24, 22, 20), Color(0.95, 0.80, 0.65))
 		portrait_canvas.draw_rect(Rect2(cx - 13, cy - 30, 26, 8), Color(0.18, 0.12, 0.10))
-		portrait_canvas.draw_rect(Rect2(cx - 15, cy - 18, 4, 18), Color(0.95, 0.35, 0.55)) # Listón
+		portrait_canvas.draw_rect(Rect2(cx - 15, cy - 18, 4, 18), Color(0.95, 0.35, 0.55))
 		portrait_canvas.draw_rect(Rect2(cx + 11, cy - 18, 4, 18), Color(1.0, 0.85, 0.30))
 		portrait_canvas.draw_rect(Rect2(cx - 6, cy - 16, 3, 3), Color(0.1, 0.1, 0.1))
 		portrait_canvas.draw_rect(Rect2(cx + 3, cy - 16, 3, 3), Color(0.1, 0.1, 0.1))
-		# Silueta 3 (Derecha: Sofía)
 		portrait_canvas.draw_rect(Rect2(cx + 14, cy - 6, 22, 28), Color(0.30, 0.45, 0.55))
 		portrait_canvas.draw_rect(Rect2(cx + 16, cy - 20, 16, 16), Color(0.95, 0.78, 0.62))
 		portrait_canvas.draw_rect(Rect2(cx + 14, cy - 26, 18, 8), Color(0.35, 0.22, 0.15))
-		portrait_canvas.draw_rect(Rect2(cx + 19, cy - 14, 5, 4), Color(0.20, 0.65, 0.85), false, 1.5) # Gafas
+		portrait_canvas.draw_rect(Rect2(cx + 19, cy - 14, 5, 4), Color(0.20, 0.65, 0.85), false, 1.5)
 
-	# -------------------------------------------------------------------------
-	# 7. JEFES ANTIVALORES (Siluetas temáticas personalizadas)
-	# -------------------------------------------------------------------------
 	elif "boss" in p or "apatyx" in p or "desperdicius" in p or "superbus" in p or "murmullus" in p or "plagiatrix" in p or "titanor" in p:
 		var b_type := 5
 		var col_boss := Color(0.52, 0.14, 0.32)
@@ -623,11 +596,7 @@ func _on_portrait_draw() -> void:
 		var boss_origin := Vector2(cx, size.y - 12.0) + _portrait_draw_offset
 		BossRendererClass.draw_boss_silhouette(portrait_canvas, b_type, boss_origin, 0.0, col_boss, accent, false, false, 1.05)
 
-	# -------------------------------------------------------------------------
-	# 8. VOZ ANCESTRAL OTOMÍ DE TEMOAYA
-	# -------------------------------------------------------------------------
 	elif "spirit" in p or "otomi" in p:
-		# Sol sagrado de Temoaya con ocho rayos radiantes
 		portrait_canvas.draw_circle(Vector2(cx, cy), 32.0, Color(1.0, 0.85, 0.35, 0.25))
 		portrait_canvas.draw_circle(Vector2(cx, cy), 22.0, Color(1.0, 0.85, 0.35))
 		portrait_canvas.draw_circle(Vector2(cx, cy), 16.0, Color(0.85, 0.55, 0.15))
@@ -637,22 +606,16 @@ func _on_portrait_draw() -> void:
 			var p2 := Vector2(cx, cy) + Vector2(cos(ang), sin(ang)) * 36.0
 			portrait_canvas.draw_line(p1, p2, Color(1.0, 0.90, 0.45), 3.0)
 
-	# -------------------------------------------------------------------------
-	# 9. COORDINADOR INSTITUCIONAL COBAEM
-	# -------------------------------------------------------------------------
 	elif "coordinador" in p:
 		portrait_canvas.draw_rect(Rect2(cx - 30, size.y - 32, 60, 30), Color(0.20, 0.15, 0.22))
 		portrait_canvas.draw_polygon(PackedVector2Array([Vector2(cx - 10, size.y - 32), Vector2(cx + 10, size.y - 32), Vector2(cx, size.y - 18)]), [Color(1.0, 1.0, 1.0)])
-		portrait_canvas.draw_rect(Rect2(cx - 3, size.y - 28, 6, 20), Color(0.55, 0.10, 0.18)) # Corbata guinda
+		portrait_canvas.draw_rect(Rect2(cx - 3, size.y - 28, 6, 20), Color(0.55, 0.10, 0.18))
 		portrait_canvas.draw_rect(Rect2(cx - 20, cy - 24, 40, 38), Color(0.92, 0.75, 0.62))
-		portrait_canvas.draw_rect(Rect2(cx - 22, cy - 36, 44, 16), Color(0.40, 0.40, 0.45)) # Pelo cano
+		portrait_canvas.draw_rect(Rect2(cx - 22, cy - 36, 44, 16), Color(0.40, 0.40, 0.45))
 		portrait_canvas.draw_rect(Rect2(cx - 12, cy - 10, 5, 5), Color(0.15, 0.15, 0.15))
 		portrait_canvas.draw_rect(Rect2(cx + 7, cy - 10, 5, 5), Color(0.15, 0.15, 0.15))
 		portrait_canvas.draw_line(Vector2(cx - 8, cy + 6), Vector2(cx + 8, cy + 6), Color(0.60, 0.30, 0.30), 2.0)
 
-	# -------------------------------------------------------------------------
-	# 10. NARRADOR / PERGAMINO ESCOLAR
-	# -------------------------------------------------------------------------
 	else:
 		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 28, 48, 56), Color(0.92, 0.88, 0.72))
 		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 28, 48, 56), Color(0.70, 0.58, 0.35), false, 2.0)

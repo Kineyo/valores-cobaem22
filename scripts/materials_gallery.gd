@@ -1,17 +1,13 @@
 extends Control
 class_name MaterialsGallery
 
-## Galería / Enciclopedia de Materiales del Juego accesible desde el menú de tres puntos (⋮).
-## Permite explorar sin jugar toda la campaña: Personajes, Canciones (Jukebox),
-## Escenarios, Enemigos y Jefes, y Habilidades e Ítems, con descripción, ubicación y simbolismo.
-
 signal closed
 
 const GameSettingsScript := preload("res://scripts/game_settings.gd")
 const BossRendererClass := preload("res://scripts/boss_renderer.gd")
-const UNDERTALE_BATTLE_SCENE := preload("res://scenes/undertale_battle.tscn")
-const CLASSROOM_MINIGAME_SCENE := preload("res://scenes/classroom_minigame.tscn")
-const INTERLUDE_MINIGAME_SCENE := preload("res://scenes/interlude_minigame.tscn")
+const UNDERTALE_BATTLE_SCENE_PATH := "res://scenes/undertale_battle.tscn"
+const CLASSROOM_MINIGAME_SCENE_PATH := "res://scenes/classroom_minigame.tscn"
+const INTERLUDE_MINIGAME_SCENE_PATH := "res://scenes/interlude_minigame.tscn"
 const CATEGORY_ORDER := ["Personajes", "Canciones", "Escenarios", "Enemigos y Jefes", "Habilidades e Ítems", "Videos", "Minijuegos"]
 
 const COLOR_MAP_PREVIEW := {
@@ -33,6 +29,8 @@ var _anim_time: float = 0.0
 var _categories_cache: Dictionary = {}
 
 var _panel: PanelContainer
+var _split_box: BoxContainer
+var _item_scroll: ScrollContainer
 var _tab_buttons: Dictionary = {}
 var _item_list_vbox: VBoxContainer
 var _list_buttons: Array[Button] = []
@@ -253,7 +251,7 @@ static func get_all_categories() -> Dictionary:
 			"video_ogv": "res://assets/video/escena_final_corazones.ogv",
 			"video_mp4": "res://assets/video/escena_final_corazones.mp4",
 			"what": "Grabación real del combate final contra Titanor, su quiebre a 1 HP y toda la escena estilo Undertale con los 8 corazones de colores y música Finale.",
-			"where": "assets/video/escena_final_corazones.ogv y .mp4 (y en campaña al llevar a Titanor a 1 HP).",
+			"where": "En campaña al llevar a Titanor a 1 HP, o en esta galería.",
 			"symbolizes": "La victoria colectiva de los valores escolares sobre el bullying."
 		},
 		{
@@ -261,7 +259,7 @@ static func get_all_categories() -> Dictionary:
 			"video_ogv": "res://assets/video/creditos_readme_3x4.ogv",
 			"video_mp4": "res://assets/video/creditos_readme_3x4.mp4",
 			"what": "Video vertical en proporción exacta 3:4 (540×720) con toda la ficha del proyecto e historia extraída de README.md.",
-			"where": "Botón 'Créditos' del Menú Inicial, Ceremonia Final y assets/video/creditos_readme_3x4.*",
+			"where": "Botón 'Créditos' del Menú Inicial y Ceremonia Final.",
 			"symbolizes": "Reconocimiento técnico y comunitario del plantel CEMSaD 22 ENTHAVI."
 		},
 		{
@@ -269,7 +267,7 @@ static func get_all_categories() -> Dictionary:
 			"video_ogv": "",
 			"video_mp4": "res://assets/video/video_presentacion.mp4",
 			"what": "Resumen audiovisual Full HD (1920×1080) del proyecto Campeones de los Valores.",
-			"where": "assets/video/video_presentacion.mp4 y video_presentacion.html.",
+			"where": "Presentación institucional de Campeones de los Valores.",
 			"symbolizes": "Difusión educativa institucional del Colegio de Bachilleres del Estado de México."
 		}
 	]
@@ -342,7 +340,6 @@ func _build_ui() -> void:
 	main_vbox.add_theme_constant_override("separation", 8)
 	_panel.add_child(main_vbox)
 
-	# Cabecera con título y botón Cerrar
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	main_vbox.add_child(header)
@@ -357,44 +354,42 @@ func _build_ui() -> void:
 	_btn_close = Button.new()
 	_btn_close.name = "BtnGalleryClose"
 	_btn_close.text = "✕ Cerrar"
-	_btn_close.custom_minimum_size = Vector2(92, 34)
+	_btn_close.custom_minimum_size = Vector2(92, 44)
 	_btn_close.pressed.connect(_close_gallery)
 	header.add_child(_btn_close)
 	UiJuice.attach_button(_btn_close)
 
-	# Pestañas de categorías
-	var tabs_hbox := HBoxContainer.new()
-	tabs_hbox.add_theme_constant_override("separation", 4)
-	main_vbox.add_child(tabs_hbox)
+	var tabs_flow := HFlowContainer.new()
+	tabs_flow.add_theme_constant_override("h_separation", 4)
+	tabs_flow.add_theme_constant_override("v_separation", 4)
+	main_vbox.add_child(tabs_flow)
 	for cat_name in CATEGORY_ORDER:
 		var tb := Button.new()
 		tb.text = cat_name
 		tb.toggle_mode = true
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(48, 32)
+		tb.custom_minimum_size = Vector2(68, 44)
 		tb.add_theme_font_size_override("font_size", 10)
 		tb.pressed.connect(_select_category.bind(cat_name))
-		tabs_hbox.add_child(tb)
+		tabs_flow.add_child(tb)
 		UiJuice.attach_button(tb)
 		_tab_buttons[cat_name] = tb
 
-	# Contenido dividido: Lista izquierda + Panel de detalle derecho
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 10)
-	main_vbox.add_child(split)
+	_split_box = BoxContainer.new()
+	_split_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_split_box.add_theme_constant_override("separation", 10)
+	main_vbox.add_child(_split_box)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(215, 0)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_child(scroll)
+	_item_scroll = ScrollContainer.new()
+	_item_scroll.custom_minimum_size = Vector2(215, 0)
+	_item_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_split_box.add_child(_item_scroll)
 
 	_item_list_vbox = VBoxContainer.new()
 	_item_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_item_list_vbox.add_theme_constant_override("separation", 4)
-	scroll.add_child(_item_list_vbox)
+	_item_scroll.add_child(_item_list_vbox)
 
-	# Panel de detalle derecho
 	var detail_panel := PanelContainer.new()
 	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -408,7 +403,7 @@ func _build_ui() -> void:
 	dsb.content_margin_top = 8
 	dsb.content_margin_bottom = 8
 	detail_panel.add_theme_stylebox_override("panel", dsb)
-	split.add_child(detail_panel)
+	_split_box.add_child(detail_panel)
 
 	var detail_vbox := VBoxContainer.new()
 	detail_vbox.add_theme_constant_override("separation", 6)
@@ -419,7 +414,6 @@ func _build_ui() -> void:
 	_detail_title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.50))
 	detail_vbox.add_child(_detail_title)
 
-	# Caja de vista previa (Textura o dibujo procedural)
 	var preview_box := CenterContainer.new()
 	preview_box.custom_minimum_size = Vector2(0, 132)
 	detail_vbox.add_child(preview_box)
@@ -452,7 +446,7 @@ func _build_ui() -> void:
 
 	_btn_play_video = Button.new()
 	_btn_play_video.text = "▶ Reproducir Video"
-	_btn_play_video.custom_minimum_size = Vector2(146, 30)
+	_btn_play_video.custom_minimum_size = Vector2(146, 44)
 	_btn_play_video.add_theme_font_size_override("font_size", 11)
 	_btn_play_video.pressed.connect(_on_video_play_pressed)
 	_video_row.add_child(_btn_play_video)
@@ -460,7 +454,7 @@ func _build_ui() -> void:
 	_btn_fullscreen_video = Button.new()
 	_btn_fullscreen_video.name = "BtnFullscreenVideo"
 	_btn_fullscreen_video.text = "⛶ Pantalla Completa"
-	_btn_fullscreen_video.custom_minimum_size = Vector2(156, 30)
+	_btn_fullscreen_video.custom_minimum_size = Vector2(156, 44)
 	_btn_fullscreen_video.add_theme_font_size_override("font_size", 11)
 	_btn_fullscreen_video.pressed.connect(open_video_fullscreen)
 	_video_row.add_child(_btn_fullscreen_video)
@@ -475,13 +469,12 @@ func _build_ui() -> void:
 	_btn_play_minigame = Button.new()
 	_btn_play_minigame.name = "BtnPlayMinigame"
 	_btn_play_minigame.text = "▶ Jugar Minijuego"
-	_btn_play_minigame.custom_minimum_size = Vector2(184, 34)
+	_btn_play_minigame.custom_minimum_size = Vector2(184, 44)
 	_btn_play_minigame.add_theme_font_size_override("font_size", 12)
 	_btn_play_minigame.pressed.connect(_on_minigame_play_pressed)
 	_minigame_row.add_child(_btn_play_minigame)
 	UiJuice.attach_button(_btn_play_minigame)
 
-	# Selector de poses para Personajes
 	_pose_row = HBoxContainer.new()
 	_pose_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_pose_row.add_theme_constant_override("separation", 4)
@@ -490,13 +483,12 @@ func _build_ui() -> void:
 		var pb := Button.new()
 		pb.text = pose_pair[1]
 		pb.toggle_mode = true
-		pb.custom_minimum_size = Vector2(64, 26)
+		pb.custom_minimum_size = Vector2(64, 44)
 		pb.add_theme_font_size_override("font_size", 10)
 		pb.pressed.connect(_select_pose.bind(pose_pair[0]))
 		_pose_row.add_child(pb)
 		_pose_buttons[pose_pair[0]] = pb
 
-	# Controles Jukebox para Canciones
 	_jukebox_row = VBoxContainer.new()
 	_jukebox_row.add_theme_constant_override("separation", 4)
 	_jukebox_row.visible = false
@@ -509,19 +501,19 @@ func _build_ui() -> void:
 
 	_btn_play_song = Button.new()
 	_btn_play_song.text = "▶ Reproducir"
-	_btn_play_song.custom_minimum_size = Vector2(116, 30)
+	_btn_play_song.custom_minimum_size = Vector2(116, 44)
 	_btn_play_song.add_theme_font_size_override("font_size", 11)
 	_btn_play_song.pressed.connect(_on_jukebox_play_pressed)
 	j_btns.add_child(_btn_play_song)
 
 	_btn_voice_toggle = Button.new()
-	_btn_voice_toggle.custom_minimum_size = Vector2(105, 30)
+	_btn_voice_toggle.custom_minimum_size = Vector2(105, 44)
 	_btn_voice_toggle.add_theme_font_size_override("font_size", 10)
 	_btn_voice_toggle.pressed.connect(_on_jukebox_voice_toggle)
 	j_btns.add_child(_btn_voice_toggle)
 
 	_btn_diff_cycle = Button.new()
-	_btn_diff_cycle.custom_minimum_size = Vector2(108, 30)
+	_btn_diff_cycle.custom_minimum_size = Vector2(108, 44)
 	_btn_diff_cycle.add_theme_font_size_override("font_size", 10)
 	_btn_diff_cycle.pressed.connect(_on_jukebox_diff_cycle)
 	j_btns.add_child(_btn_diff_cycle)
@@ -547,10 +539,24 @@ func _update_safe_layout() -> void:
 	var h := maxf(240.0, vp_sz.y - insets.position.y - insets.size.y - 16.0)
 	_panel.position = Vector2(x0, y0)
 	_panel.size = Vector2(w, h)
+	var is_narrow := w < 600.0
+	if _split_box:
+		_split_box.vertical = is_narrow
+	if _item_scroll:
+		if is_narrow:
+			_item_scroll.custom_minimum_size = Vector2(0, clampf(h * 0.28, 96.0, 150.0))
+			_item_scroll.size_flags_vertical = Control.SIZE_FILL
+		else:
+			_item_scroll.custom_minimum_size = Vector2(minf(215.0, w * 0.34), 0)
+			_item_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 func _process(delta: float) -> void:
-	_anim_time += delta
-	if _preview_custom and _preview_custom.visible:
+	var should_animate := _preview_custom != null and _preview_custom.visible and (
+		(_current_category == "Canciones" and _is_preview_playing)
+		or _current_category in ["Enemigos y Jefes", "Minijuegos", "Habilidades e Ítems"]
+	)
+	if should_animate:
+		_anim_time += delta
 		_preview_custom.queue_redraw()
 
 func _select_category(cat_name: String) -> void:
@@ -574,7 +580,7 @@ func _rebuild_item_list() -> void:
 		btn.text = str(entry.get("name", "Elemento %d" % i))
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.toggle_mode = true
-		btn.custom_minimum_size = Vector2(0, 32)
+		btn.custom_minimum_size = Vector2(0, 44)
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.clip_text = true
 		btn.pressed.connect(_select_item.bind(i))
@@ -722,14 +728,14 @@ func open_video_fullscreen() -> void:
 	bar.offset_left = -310.0
 	bar.offset_top = 10.0
 	bar.offset_right = -10.0
-	bar.offset_bottom = 44.0
+	bar.offset_bottom = 54.0
 	bar.alignment = BoxContainer.ALIGNMENT_END
 	bar.add_theme_constant_override("separation", 6)
 	_video_fs_overlay.add_child(bar)
 
 	_video_fs_btn_pause = Button.new()
 	_video_fs_btn_pause.text = "⏸ Pausa"
-	_video_fs_btn_pause.custom_minimum_size = Vector2(90, 32)
+	_video_fs_btn_pause.custom_minimum_size = Vector2(90, 44)
 	_video_fs_btn_pause.add_theme_font_size_override("font_size", 11)
 	_video_fs_btn_pause.pressed.connect(func():
 		if _video_fs_player and is_instance_valid(_video_fs_player):
@@ -741,7 +747,7 @@ func open_video_fullscreen() -> void:
 	var btn_exit_fs := Button.new()
 	btn_exit_fs.name = "BtnCloseVideoFullscreen"
 	btn_exit_fs.text = "✕ Salir Pantalla Completa"
-	btn_exit_fs.custom_minimum_size = Vector2(180, 32)
+	btn_exit_fs.custom_minimum_size = Vector2(180, 44)
 	btn_exit_fs.add_theme_font_size_override("font_size", 11)
 	btn_exit_fs.pressed.connect(close_video_fullscreen)
 	bar.add_child(btn_exit_fs)
@@ -804,7 +810,7 @@ func _refresh_preview(entry: Dictionary) -> void:
 		var can_open_mp4 := (not has_ogv) and (not mp4_path.is_empty()) and (not OS.has_feature("web")) and (not OS.has_feature("mobile")) and (FileAccess.file_exists(mp4_path) or FileAccess.file_exists(abs_mp4))
 		if _btn_play_video:
 			_btn_play_video.disabled = not has_ogv and not can_open_mp4
-			_btn_play_video.text = "▶ Reproducir Video" if has_ogv else ("▶ Abrir Video (MP4)" if can_open_mp4 else "MP4 en assets/video/")
+			_btn_play_video.text = "▶ Reproducir Video" if has_ogv else ("▶ Abrir Video (MP4)" if can_open_mp4 else "Video externo (solo escritorio)")
 		if _btn_fullscreen_video:
 			_btn_fullscreen_video.disabled = not has_ogv
 		_preview_tex.visible = false
@@ -813,6 +819,8 @@ func _refresh_preview(entry: Dictionary) -> void:
 		_preview_tex.visible = false
 		_preview_custom.visible = true
 		_refresh_jukebox_buttons()
+	if _preview_custom and _preview_custom.visible:
+		_preview_custom.queue_redraw()
 	elif _current_category == "Minijuegos":
 		_preview_tex.visible = false
 		_preview_custom.visible = true
@@ -854,6 +862,8 @@ func _on_jukebox_play_pressed() -> void:
 		if gs and gs.has_method("play_track_by_id"):
 			gs.play_track_by_id(song_id, _jukebox_char, _jukebox_diff)
 	_refresh_jukebox_buttons()
+	if _preview_custom and _preview_custom.visible:
+		_preview_custom.queue_redraw()
 
 func _on_jukebox_voice_toggle() -> void:
 	_jukebox_char = 1 if _jukebox_char == 0 else 0
@@ -862,6 +872,8 @@ func _on_jukebox_voice_toggle() -> void:
 		_on_jukebox_play_pressed()
 	else:
 		_refresh_jukebox_buttons()
+	if _preview_custom and _preview_custom.visible:
+		_preview_custom.queue_redraw()
 
 func _on_jukebox_diff_cycle() -> void:
 	_jukebox_diff = (_jukebox_diff + 1) % 3
@@ -870,6 +882,8 @@ func _on_jukebox_diff_cycle() -> void:
 		_on_jukebox_play_pressed()
 	else:
 		_refresh_jukebox_buttons()
+	if _preview_custom and _preview_custom.visible:
+		_preview_custom.queue_redraw()
 
 func _on_custom_preview_draw() -> void:
 	if _preview_custom == null:
@@ -883,7 +897,6 @@ func _on_custom_preview_draw() -> void:
 	var entry: Dictionary = items[_current_index]
 
 	if _current_category == "Canciones":
-		# Barras ecualizadoras escolares / Touhou
 		var n_bars := 14
 		var bw := 10.0
 		var gap := 4.0
@@ -905,7 +918,6 @@ func _on_custom_preview_draw() -> void:
 		_preview_custom.draw_rect(Rect2(cx - 56, cy - 36, 112, 72), Color(0.95, 0.82, 0.36), false, 2.0)
 		_preview_custom.draw_polygon(PackedVector2Array([Vector2(cx - 12, cy - 16), Vector2(cx + 18, cy), Vector2(cx - 12, cy + 16)]), [Color(1.0, 0.88, 0.35)])
 	elif _current_category == "Minijuegos":
-		# Vista previa estilo Undertale: Titanor monocromo + cuadro blanco + Alma Roja + 4 botones naranjas
 		_preview_custom.draw_rect(Rect2(cx - 92, cy - 56, 184, 112), Color(0.02, 0.02, 0.04))
 		_preview_custom.draw_rect(Rect2(cx - 92, cy - 56, 184, 112), Color(0.95, 0.82, 0.36), false, 1.5)
 		BossRendererClass.draw_boss_silhouette(_preview_custom, 5, Vector2(cx, cy - 4.0), _anim_time, Color(0.32, 0.32, 0.36), Color(0.94, 0.94, 0.96), false, false, 0.48)
@@ -918,14 +930,12 @@ func _on_custom_preview_draw() -> void:
 		for bi in range(4):
 			_preview_custom.draw_rect(Rect2(cx - 72.0 + float(bi) * 38.0, cy + 38.0, 30.0, 9.0), Color(0.96, 0.50, 0.14), false, 1.5)
 	else:
-		# Habilidades e Ítems con emblemas únicos animados
 		var skill_id := str(entry.get("id", "virtue_shot"))
 		draw_skill_emblem(_preview_custom, skill_id, Vector2(cx, cy), _anim_time, 1.0)
 
 static func draw_skill_emblem(canvas: CanvasItem, skill_id: String, center: Vector2, anim_time: float, scale_f: float = 1.0) -> void:
 	match skill_id:
 		"virtue_shot":
-			# Estrella radiante de 8 puntas dorado-turquesa con destellos en órbita
 			var outer_pts := PackedVector2Array()
 			var inner_pts := PackedVector2Array()
 			var rot := anim_time * 0.9
@@ -946,23 +956,19 @@ static func draw_skill_emblem(canvas: CanvasItem, skill_id: String, center: Vect
 				canvas.draw_circle(center + Vector2(cos(ma), sin(ma)) * 42.0 * scale_f, 2.8 * scale_f, Color(1.0, 0.92, 0.45))
 
 		"focus_graze":
-			# Retícula Touhou de precisión: micro-hitbox romboidal + aros calibrados + rozadura cian
 			canvas.draw_arc(center, 36.0 * scale_f, anim_time * 1.4, anim_time * 1.4 + PI * 1.4, 24, Color(0.95, 0.30, 0.45, 0.85), 2.4 * scale_f)
 			canvas.draw_arc(center, 24.0 * scale_f, -anim_time * 2.1, -anim_time * 2.1 + PI * 1.3, 20, Color(1.0, 0.72, 0.78, 0.90), 2.0 * scale_f)
 			for card in range(4):
 				var ca := float(card) * (PI * 0.5)
 				canvas.draw_line(center + Vector2(cos(ca), sin(ca)) * 16.0 * scale_f, center + Vector2(cos(ca), sin(ca)) * 42.0 * scale_f, Color(1.0, 0.92, 0.94), 2.0 * scale_f)
-			# Chispas de graze rozando por fuera
 			for g in range(3):
 				var ga := anim_time * 2.6 + float(g) * (TAU / 3.0)
 				var gp := center + Vector2(cos(ga), sin(ga)) * 31.0 * scale_f
 				canvas.draw_circle(gp, 3.5 * scale_f, Color(0.35, 0.95, 1.0))
-			# Núcleo micro-hitbox (5.5 px motivo)
 			canvas.draw_circle(center, 9.0 * scale_f, Color(1.0, 0.22, 0.40, 0.95))
 			canvas.draw_circle(center, 4.5 * scale_f, Color.WHITE)
 
 		"empathy_pulse":
-			# Corazón cálido central irradiando 3 ondas expansivas turquesa de empatía
 			for w in range(3):
 				var phase := fmod(anim_time * 0.85 + float(w) / 3.0, 1.0)
 				var wr := (14.0 + phase * 32.0) * scale_f
@@ -978,7 +984,6 @@ static func draw_skill_emblem(canvas: CanvasItem, skill_id: String, center: Vect
 			canvas.draw_polyline(h_pts + PackedVector2Array([h_pts[0]]), Color(1.0, 0.92, 0.85), 1.6 * scale_f)
 
 		"esperanza":
-			# Sol dorado de 10 rayos + laureles esmeralda y llama interior de esperanza
 			var pulse := 1.0 + sin(anim_time * 4.0) * 0.07
 			var sun_pts := PackedVector2Array()
 			for i in range(20):
@@ -987,12 +992,10 @@ static func draw_skill_emblem(canvas: CanvasItem, skill_id: String, center: Vect
 				sun_pts.append(center + Vector2(cos(sa), sin(sa)) * sr)
 			canvas.draw_colored_polygon(sun_pts, Color(1.0, 0.86, 0.22, 0.96))
 			canvas.draw_circle(center, 13.0 * scale_f, Color(1.0, 0.96, 0.72))
-			# Laurel verde esmeralda abrazando el emblema
 			canvas.draw_arc(center + Vector2(0, 6 * scale_f), 34.0 * scale_f, PI * 0.15, PI * 0.85, 20, Color(0.24, 0.82, 0.48, 0.92), 3.4 * scale_f)
 			canvas.draw_circle(center, 5.5 * scale_f, Color(0.35, 0.92, 1.0))
 
 		"heart":
-			# Corazón rubí pixelado en capas con destellos curativos (+) ascendentes
 			var beat := 1.0 + maxf(0.0, sin(anim_time * 5.0)) * 0.10
 			var hp := PackedVector2Array([
 				center + Vector2(0, 22 * beat) * scale_f, center + Vector2(-24 * beat, -2 * beat) * scale_f,
@@ -1010,7 +1013,6 @@ static func draw_skill_emblem(canvas: CanvasItem, skill_id: String, center: Vect
 				canvas.draw_line(px_pos + Vector2(0, -4) * scale_f, px_pos + Vector2(0, 4) * scale_f, Color(0.45, 0.96, 0.62), 2.0 * scale_f)
 
 		"shield", _:
-			# Escudo heráldico zafiro-dorado de resiliencia con chevron y halo hexagonal
 			var sh_out := PackedVector2Array([
 				center + Vector2(0, -34) * scale_f, center + Vector2(28, -22) * scale_f,
 				center + Vector2(24, 12) * scale_f, center + Vector2(0, 36) * scale_f,
@@ -1034,25 +1036,28 @@ func _on_minigame_play_pressed() -> void:
 		return
 	_stop_preview_video()
 	_is_preview_playing = false
-	var list: Array = get_all_categories().get("Minijuegos", [])
+	var list: Array = _categories_cache.get("Minijuegos", [])
 	var entry: Dictionary = list[clampi(_current_index, 0, maxi(0, list.size() - 1))] if not list.is_empty() else {}
 	var mg_kind := str(entry.get("kind", "undertale"))
 	var mg: CanvasLayer = null
 	if mg_kind == "classroom":
-		var cm := CLASSROOM_MINIGAME_SCENE.instantiate() as ClassroomMinigame
+		var cm_scene := load(CLASSROOM_MINIGAME_SCENE_PATH) as PackedScene
+		var cm := cm_scene.instantiate() as ClassroomMinigame if cm_scene else null
 		if cm:
 			cm.setup_classroom(int(entry.get("classroom_index", 0)))
 			cm.minigame_finished.connect(func(_ok: bool, _idx: int): _on_minigame_finished(), CONNECT_ONE_SHOT)
 			mg = cm
 	elif mg_kind == "interlude":
-		var im := INTERLUDE_MINIGAME_SCENE.instantiate() as InterludeMinigame
+		var im_scene := load(INTERLUDE_MINIGAME_SCENE_PATH) as PackedScene
+		var im := im_scene.instantiate() as InterludeMinigame if im_scene else null
 		if im:
 			var allies: Array[String] = ["Mateo", "María", "Valeria", "Fernanda", "Diego", "Sofía", "Alejandro"]
 			im.setup_interlude(int(entry.get("interlude_kind", 0)) as InterludeMinigame.Kind, allies)
 			im.interlude_finished.connect(func(_rew: Dictionary): _on_minigame_finished(), CONNECT_ONE_SHOT)
 			mg = im
 	else:
-		mg = UNDERTALE_BATTLE_SCENE.instantiate() as CanvasLayer
+		var ut_scene := load(UNDERTALE_BATTLE_SCENE_PATH) as PackedScene
+		mg = ut_scene.instantiate() as CanvasLayer if ut_scene else null
 		if mg and mg.has_signal("battle_finished"):
 			mg.connect("battle_finished", _on_minigame_finished, CONNECT_ONE_SHOT)
 	if mg == null:

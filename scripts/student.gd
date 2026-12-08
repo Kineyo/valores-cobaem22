@@ -1,27 +1,23 @@
 extends CharacterBody2D
 class_name Student
 
-## Alumno Secundario (NPC Estudiante) del plantel COBAEM CEMSaD 22 ENTHAVI.
-## Provee ambientación viva, contexto narrativo escolar y retroalimentación emocional:
-## - Estado 'sad': Afligido, encorvado, cabizbajo, afectado por los antivalores cercanos.
-## - Estado 'happy': Alegre, erguido, con microanimaciones, uniforme COBAEM y corazones flotantes.
-## Transiciona automáticamente cuando se redimen antivalores en su área o el jefe es superado.
-
 signal cheered_up(student: Student)
 
 enum State {
-	SAD,        ## Afligido, intimidado por la sombra del antivalor
-	RELIEVED,   ## Transición de alivio y asombro con squash & stretch
-	HAPPY       ## Empoderado, alegre, emite corazones y anima al jugador
+	SAD,
+	RELIEVED,
+	HAPPY
 }
 
 enum Gender {
-	STUDENT_M,  ## Estudiante con pantalón escolar gris y suéter institucional
-	STUDENT_F   ## Estudiante con falda tableada escolar y suéter institucional
+	STUDENT_M,
+	STUDENT_F
 }
 
-const StoryDataClass := preload("res://scripts/story_data.gd")
+const BossDataClass := preload("res://scripts/boss_data.gd")
 const AllyBrainClass := preload("res://scripts/ally_brain.gd")
+
+const INTERACT_RANGE_SQ := 5625.0
 
 const PHRASES_SAD := [
 	"Me da pena abrir la mochila y que se burlen.",
@@ -32,35 +28,47 @@ const PHRASES_SAD := [
 ]
 
 const PHRASES_HAPPY := [
-	"Ya no estamos solos. Seguimos contigo paso a paso.",
+	"¡Ya no estamos solos! Seguimos contigo paso a paso.",
 	"El respeto y la empatía rompen cualquier sombra.",
-	"Cuidado con los proyectiles, compañero, aquí vamos juntos.",
-	"Vamos hacia la meta, orgullo CEMSaD 22.",
-	"La Esperanza nos devuelve la fuerza en equipo."
+	"¡Cuidado con los proyectiles, compañero! Aquí vamos juntos.",
+	"¡Vamos hacia la meta, orgullo CEMSaD 22!",
+	"Entre todos nos cuidamos en el plantel."
 ]
 
 const PHRASES_HAPPY_PLAYER_F_MIXED := [
-	"Ya no estamos solos. Seguimos contigo paso a paso, compañera.",
+	"¡Ya no estamos solos! Seguimos contigo paso a paso, compañera.",
 	"El respeto y la empatía rompen cualquier sombra.",
-	"Cuidado con los proyectiles, compañera, aquí vamos juntos.",
-	"Vamos hacia la meta, orgullo CEMSaD 22.",
-	"La Esperanza nos devuelve la fuerza en equipo."
+	"¡Cuidado con los proyectiles, compañera! Aquí vamos juntos.",
+	"¡Vamos hacia la meta, orgullo CEMSaD 22!",
+	"Entre todos nos cuidamos en el plantel."
 ]
 
 const PHRASES_HAPPY_PLAYER_F_BOTH := [
-	"Ya no estamos solas. Seguimos contigo paso a paso, amiga.",
+	"¡Ya no estamos solas! Seguimos contigo paso a paso, amiga.",
 	"El respeto y la empatía rompen cualquier sombra.",
-	"Cuidado con los proyectiles, compañera, aquí vamos juntas.",
-	"Vamos juntas hacia la meta, orgullo CEMSaD 22.",
-	"La Esperanza nos devuelve la fuerza en equipo."
+	"¡Cuidado con los proyectiles, compañera! Aquí vamos juntas.",
+	"¡Vamos juntas hacia la meta, orgullo CEMSaD 22!",
+	"Entre todas nos cuidamos en el plantel."
+]
+
+const INTERACT_EXCHANGES_SAD := [
+	"¿Todo bien? Aquí estoy si necesitas apoyo.",
+	"No te quedes callado, ¿vamos juntos hacia la salida?",
+	"Respira hondo, ahorita resolvemos esto entre todos."
+]
+
+const INTERACT_EXCHANGES_HAPPY := [
+	"¡Ánimo! Yo te cubro el flanco.",
+	"¿Seguimos? Ya casi despejamos esta zona.",
+	"Gracias por acercarte, ¡vamos con todo!"
 ]
 
 @export var student_name: String = "Estudiante"
 @export var gender: Gender = Gender.STUDENT_M
 @export var initial_state: State = State.SAD
-@export var influence_radius: float = 240.0 ## 6 metros lineales a escala 40 px/m
-@export var can_heal_player: bool = true   ## Puede ofrecer 1 corazón de aliento al héroe herido
-@export var can_assist_in_combat: bool = true ## Activa cerebro de combate aliado al pasar a HAPPY
+@export var influence_radius: float = 240.0
+@export var can_heal_player: bool = true
+@export var can_assist_in_combat: bool = true
 @export var level_ref: Node2D = null
 
 var current_state: State = State.SAD
@@ -71,6 +79,8 @@ var is_combat_ally: bool = false
 var _anim_time: float = 0.0
 var _has_healed: bool = false
 var _dialog_cooldown: float = 0.0
+var _interact_cooldown: float = 0.0
+var _player_in_interact_range: bool = false
 var _tear_timer: float = 0.0
 var _heart_timer: float = 0.0
 var _resist_timer: float = 0.0
@@ -86,6 +96,7 @@ var _tex_attack: Texture2D = null
 var _resolved_folder: String = ""
 var collision_shape: CollisionShape2D = null
 var sprite: Sprite2D = null
+var _interact_prompt: Label = null
 
 static func normalize_name(raw: String) -> String:
 	var s := raw.to_lower().strip_edges()
@@ -100,9 +111,24 @@ func _ready() -> void:
 
 	_setup_collision()
 	_setup_sprite()
+	_setup_prompt()
 	if current_state == State.HAPPY and can_assist_in_combat:
 		activate_combat_ally()
 	queue_redraw()
+
+func _setup_prompt() -> void:
+	_interact_prompt = Label.new()
+	_interact_prompt.text = "[E] Hablar"
+	_interact_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_interact_prompt.add_theme_font_size_override("font_size", 9)
+	_interact_prompt.add_theme_color_override("font_color", Color(1.0, 0.95, 0.65))
+	_interact_prompt.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.10))
+	_interact_prompt.add_theme_constant_override("outline_size", 3)
+	_interact_prompt.position = Vector2(-48, -62)
+	_interact_prompt.size = Vector2(96, 18)
+	_interact_prompt.z_index = 22
+	_interact_prompt.visible = false
+	add_child(_interact_prompt)
 
 func _load_tex_safe(path: String) -> Texture2D:
 	return AssetLoader.load_texture(path)
@@ -182,7 +208,7 @@ func _setup_sprite() -> void:
 		var s := 51.2 / max_dim
 		_base_sprite_scale = Vector2(s, s)
 		_scaled_texture = tex
-		sprite.scale = _base_sprite_scale # Escala normalizada a 51.2 px sin importar resolución (512px o 2048px)
+		sprite.scale = _base_sprite_scale
 		sprite.position = Vector2(0, -22)
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(sprite)
@@ -218,13 +244,15 @@ func _setup_collision() -> void:
 		collision_shape.shape = capsule
 		collision_shape.position = Vector2(0, -12)
 		add_child(collision_shape)
-	collision_layer = 32 # Capa 6: Aliados (no bloquea IA ni raycasts de paredes)
+	collision_layer = 32
 	collision_mask = 1
 
 func _physics_process(delta: float) -> void:
 	_anim_time += delta
 	if _dialog_cooldown > 0.0:
 		_dialog_cooldown -= delta
+	if _interact_cooldown > 0.0:
+		_interact_cooldown -= delta
 	if _resist_timer > 0.0:
 		_resist_timer = maxf(0.0, _resist_timer - delta)
 
@@ -236,7 +264,6 @@ func _physics_process(delta: float) -> void:
 		State.HAPPY:
 			_process_happy_state(delta)
 
-	# Interacción de proximidad con el jugador
 	_check_player_proximity()
 
 	if current_state != State.RELIEVED:
@@ -260,7 +287,6 @@ func _physics_process(delta: float) -> void:
 			sprite.position.y = -20.0
 
 func _process_sad_state(delta: float) -> void:
-	# Efecto de lágrimas o desánimo
 	_tear_timer -= delta
 	if _tear_timer <= 0.0:
 		_tear_timer = randf_range(2.0, 4.0)
@@ -275,7 +301,6 @@ func _process_relieved_state(_delta: float) -> void:
 	pass
 
 func _process_happy_state(delta: float) -> void:
-	# Emisión periódica de corazones o chispas de entusiasmo
 	_heart_timer -= delta
 	if _heart_timer <= 0.0:
 		_heart_timer = randf_range(3.0, 5.5)
@@ -331,7 +356,6 @@ func _update_ally_pose_texture(act: Dictionary) -> void:
 	else:
 		sprite.flip_h = false
 
-## Pasa al alumno a estado feliz de inmediato (ej. cuota completada, disparo de virtud o jefe redimido)
 func is_sad() -> bool:
 	return current_state == State.SAD
 
@@ -347,25 +371,25 @@ func _start_relieved_transition() -> void:
 	var fx = _get_fx()
 	var parent = get_parent() if get_parent() else self
 	if fx:
-		fx.floating_text(parent, global_position + Vector2(0, -42), "Qué alivio", Color(0.9, 1.0, 0.6), 13)
+		fx.floating_text(parent, global_position + Vector2(0, -42), "¡Qué alivio!", Color(0.9, 1.0, 0.6), 13)
 		fx.burst(parent, global_position + Vector2(0, -20), Color(1.0, 0.9, 0.4), 10, 100.0)
 
 	var tw := create_tween()
 	tw.tween_property(self, "_squash_stretch", Vector2(0.8, 1.25), 0.15)
 	tw.tween_property(self, "_squash_stretch", Vector2.ONE, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func():
+		if not is_instance_valid(self):
+			return
 		current_state = State.HAPPY
 		activate_combat_ally()
 		cheered_up.emit(self)
 	)
 
-## Alivia al estudiante si el antivalor redimido ocurrió en su proximidad
 func cheer_up_area(epicenter: Vector2, radius: float = 240.0) -> void:
 	if current_state != State.HAPPY:
 		if global_position.distance_squared_to(epicenter) <= radius * radius:
 			cheer_up()
 
-## Detección del héroe al pasar cerca
 func _check_player_proximity() -> void:
 	if not player or not is_instance_valid(player):
 		if not is_inside_tree():
@@ -374,51 +398,110 @@ func _check_player_proximity() -> void:
 		if not p_nodes.is_empty():
 			player = p_nodes[0]
 		else:
+			_player_in_interact_range = false
+			if _interact_prompt:
+				_interact_prompt.visible = false
 			return
 
 	var dist_sq := global_position.distance_squared_to(player.global_position)
-	if dist_sq <= 4900.0: # Dentro de 70 px (~1.75 m)
+	_player_in_interact_range = (dist_sq <= INTERACT_RANGE_SQ)
+	if _interact_prompt:
+		_interact_prompt.visible = _player_in_interact_range and ("can_control" in player and player.can_control)
+
+	if dist_sq <= 4900.0:
 		if _dialog_cooldown <= 0.0:
 			_speak_proximity_dialog()
 			_dialog_cooldown = 4.5
 
-		# Ofrecer un corazón si el alumno está feliz y el jugador está herido
 		if current_state == State.HAPPY and can_heal_player and not _has_healed:
 			if player.health < player.max_health:
 				_heal_player()
 
-func _is_female_player() -> bool:
-	if is_inside_tree():
-		var gs := get_node_or_null("/root/GameSettings")
-		if gs and "selected_character" in gs:
-			return int(gs.selected_character) == 1
-	return false
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_inside_tree() or get_viewport() == null:
+		return
+	if not _player_in_interact_range or _interact_cooldown > 0.0:
+		return
+	if not player or not is_instance_valid(player) or not ("can_control" in player and player.can_control):
+		return
 
-func _speak_proximity_dialog() -> void:
-	var phrase := ""
-	var col := Color.WHITE
+	var triggered := false
+	if event.is_action_pressed("empathy_pulse") or event.is_action_pressed("use_item"):
+		triggered = true
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
+		triggered = true
+	elif event is InputEventScreenTouch and event.pressed:
+		var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
+		if world_pos.distance_squared_to(global_position + Vector2(0, -20)) <= 1600.0:
+			triggered = true
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
+		if world_pos.distance_squared_to(global_position + Vector2(0, -20)) <= 1600.0:
+			triggered = true
+
+	if triggered:
+		_trigger_active_interaction()
+		get_viewport().set_input_as_handled()
+
+func _trigger_active_interaction() -> void:
+	_interact_cooldown = 1.8
+	_dialog_cooldown = 4.5
+	_squash_stretch = Vector2(1.14, 0.88)
+
+	var col := _get_student_theme_color()
+	var line := _pick_student_quote()
+	if line.is_empty():
+		var pool := INTERACT_EXCHANGES_SAD if current_state == State.SAD else INTERACT_EXCHANGES_HAPPY
+		line = pool[randi() % pool.size()]
+
+	var fx = _get_fx()
+	var parent = get_parent() if get_parent() else self
+	if fx:
+		fx.floating_text(parent, global_position + Vector2(0, -52), "%s: %s" % [student_name, line], col, 12)
+
+	if current_state == State.HAPPY and can_heal_player and not _has_healed and player != null and is_instance_valid(player) and player.health < player.max_health:
+		_heal_player()
+
+func _get_student_theme_color() -> Color:
+	var s_name_clean := normalize_name(student_name)
+	for entry in BossDataClass.RESCUE_STUDENTS_DATA:
+		var entry_name := normalize_name(str(entry.get("name", "")))
+		if not entry_name.is_empty() and (entry_name == s_name_clean or entry_name in s_name_clean):
+			return entry.get("color", Color.WHITE)
+	return Color(0.7, 0.75, 0.95) if current_state == State.SAD else Color(1.0, 0.95, 0.5)
+
+func _pick_student_quote() -> String:
 	var s_name_clean := normalize_name(student_name)
 	var is_fem := _is_female_player()
-	var char_data: Dictionary = StoryDataClass.get_secondary_character(s_name_clean, 1 if is_fem else 0) if ResourceLoader.exists("res://scripts/story_data.gd") else {}
-
+	var char_data: Dictionary = StoryData.get_secondary_character(s_name_clean, 1 if is_fem else 0)
 	if not char_data.is_empty():
 		var state_key: String = "state_afflicted" if current_state == State.SAD else "state_redeemed"
 		var state_info: Dictionary = char_data.get(state_key, {})
 		var quotes: Array = state_info.get("quotes", [])
 		if not quotes.is_empty():
-			phrase = quotes[randi() % quotes.size()]
-			col = char_data.get("color_theme", Color.WHITE)
+			return str(quotes[randi() % quotes.size()])
+	return ""
+
+func _is_female_player() -> bool:
+	if is_inside_tree():
+		var gs := get_node_or_null("/root/GameSettings")
+		if gs and "selected_character" in gs:
+			return int(gs.get("selected_character")) == 1
+	return false
+
+func _speak_proximity_dialog() -> void:
+	var phrase := _pick_student_quote()
+	var col := _get_student_theme_color()
+	var is_fem := _is_female_player()
 
 	if phrase.is_empty():
 		if current_state == State.SAD:
 			phrase = PHRASES_SAD[randi() % PHRASES_SAD.size()]
-			col = Color(0.7, 0.75, 0.95)
 		else:
 			var pool: Array = PHRASES_HAPPY
 			if is_fem:
 				pool = PHRASES_HAPPY_PLAYER_F_BOTH if gender == Gender.STUDENT_F else PHRASES_HAPPY_PLAYER_F_MIXED
 			phrase = pool[randi() % pool.size()]
-			col = Color(1.0, 0.95, 0.5)
 
 	var fx = _get_fx()
 	var parent = get_parent() if get_parent() else self
@@ -426,6 +509,8 @@ func _speak_proximity_dialog() -> void:
 		fx.floating_text(parent, global_position + Vector2(0, -45), phrase, col, 11)
 
 func _heal_player() -> void:
+	if player == null or not is_instance_valid(player):
+		return
 	_has_healed = true
 	player.health = mini(player.max_health, player.health + 1)
 	player.health_changed.emit(player.health, player.max_health)
@@ -448,12 +533,7 @@ func _spawn_happy_particle() -> void:
 	if fx:
 		fx.burst(parent, global_position + Vector2(0, -32), Color(1.0, 0.45, 0.65), 5, 80.0)
 
-# -----------------------------------------------------------------------------
-# SOMBRA EN PERSPECTIVA 3/4 Y EFECTOS
-# -----------------------------------------------------------------------------
-
 func _draw() -> void:
-	# Sombra elíptica en perspectiva 3/4 en la base de los pies
 	var shadow_col := Color(0.06, 0.08, 0.12, 0.35)
 	draw_rect(Rect2(-11, -4, 22, 6), shadow_col)
 	draw_rect(Rect2(-9, -6, 18, 10), shadow_col)
