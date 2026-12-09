@@ -427,6 +427,61 @@ godot --headless --export-release "Web" build/web/index.html
 </div>
 
 ---
+## 📚 Índice General del Proyecto — Campeones de los Valores
+
+Nodo central de navegación que conecta toda la documentación, código fuente, escenas, herramientas, escenarios, planos BIM/CAD e imágenes/recursos del proyecto **Campeones de los Valores** (CEMSaD 22 ENTHAVI — COBAEM).
+
+---
+
+## 📖 Documentación
+- [🏠 README Principal](README.md) — Presentación, manual de juego, controles, arquitectura y visores.
+- [🤖 Guía Técnica Maestra (AGENTS.md)](AGENTS.md) — Arquitectura interna, catálogo de archivos, protocolo de diagnóstico y comandos de verificación.
+- [🗺️ Escenarios a Escala Real (LEEME_ESCENARIOS.md)](escenarios/LEEME_ESCENARIOS.md) — Especificación métrica (`1 m = 40 px`) y desglose de los 6 escenarios.
+- [📜 Licencia (LICENSE)](LICENSE) — GNU General Public License v3.0.
+- [⚙️ Configuración del Motor (project.godot)](project.godot) — Escena principal, resolución, autoloads y renderizado.
+
+---
+
+## 🛠️ Herramientas (`tools/`)
+- [🧪 Suite de Pruebas Headless](tools/test_game.gd) — Validación automatizada de niveles, colisiones, jefes, cinemáticas y regresiones.
+- [🎵 Generador de Música Procedural](tools/generate_music.py) — Sintetizador chiptune en Python para generar pistas `.wav`.
+
+---
+
+## 💻 Scripts GDScript (`scripts/`)
+- **Autoloads:** [game_settings.gd](scripts/game_settings.gd) · [scene_transition.gd](scripts/scene_transition.gd) · [fx.gd](scripts/fx.gd)
+- **Núcleo y Niveles:** [main.gd](scripts/main.gd) · [level.gd](scripts/level.gd) · [level_manager.gd](scripts/level_manager.gd) · [asset_loader.gd](scripts/asset_loader.gd) · [scenario_decor.gd](scripts/scenario_decor.gd) · [fog_overlay.gd](scripts/fog_overlay.gd)
+- **Jugador y Combate:** [player.gd](scripts/player.gd) · [projectile.gd](scripts/projectile.gd) · [enemy.gd](scripts/enemy.gd) · [goal.gd](scripts/goal.gd)
+- **Jefes y Aliados:** [boss.gd](scripts/boss.gd) · [boss_data.gd](scripts/boss_data.gd) · [boss_renderer.gd](scripts/boss_renderer.gd) · [boss_fake_clone.gd](scripts/boss_fake_clone.gd) · [student.gd](scripts/student.gd) · [ally_brain.gd](scripts/ally_brain.gd)
+- **Interfaz, Menú y Controles:** [menu.gd](scripts/menu.gd) · [hud.gd](scripts/hud.gd) · [mobile_controls.gd](scripts/mobile_controls.gd) · [loading_screen.gd](scripts/loading_screen.gd) · [materials_gallery.gd](scripts/materials_gallery.gd) · [ui_juice.gd](scripts/ui_juice.gd)
+- **Historia, Minijuegos y Cierre:** [story_data.gd](scripts/story_data.gd) · [story_cutscene.gd](scripts/story_cutscene.gd) · [classroom_door.gd](scripts/classroom_door.gd) · [classroom_scene.gd](scripts/classroom_scene.gd) · [classroom_minigame.gd](scripts/classroom_minigame.gd) · [interlude_minigame.gd](scripts/interlude_minigame.gd) · [undertale_battle.gd](scripts/undertale_battle.gd) · [undertale_climax.gd](scripts/undertale_climax.gd) · [final_ceremony.gd](scripts/final_ceremony.gd) · [credits_screen.gd](scripts/credits_screen.gd) · [certificate_generator.gd](scripts/certificate_generator.gd)
+
+---
+
+## 🎬 Escenas (`scenes/`) y Shaders (`shaders/`)
+- **Principales:** [menu.tscn](scenes/menu.tscn) · [main.tscn](scenes/main.tscn) · [level.tscn](scenes/level.tscn) · [hud.tscn](scenes/hud.tscn) · [mobile_controls.tscn](scenes/mobile_controls.tscn) · [loading_screen.tscn](scenes/loading_screen.tscn)
+- **Entidades:** [player.tscn](scenes/player.tscn) · [enemy.tscn](scenes/enemy.tscn) · [projectile.tscn](scenes/projectile.tscn) · [goal.tscn](scenes/goal.tscn)
+- **Historia y Minijuegos:** [story_cutscene.tscn](scenes/story_cutscene.tscn) · [classroom_minigame.tscn](scenes/classroom_minigame.tscn) · [interlude_minigame.tscn](scenes/interlude_minigame.tscn) · [undertale_battle.tscn](scenes/undertale_battle.tscn) · [undertale_climax.tscn](scenes/undertale_climax.tscn) · [final_ceremony.tscn](scenes/final_ceremony.tscn) · [credits_screen.tscn](scenes/credits_screen.tscn)
+- **Salones Interiores:** [salon_1_laboratorio.tscn](scenes/salones/salon_1_laboratorio.tscn) · [salon_2_aula_a.tscn](scenes/salones/salon_2_aula_a.tscn) · [salon_3_sala_civica.tscn](scenes/salones/salon_3_sala_civica.tscn) · [salon_4_biblioteca.tscn](scenes/salones/salon_4_biblioteca.tscn) · [salon_5_computo.tscn](scenes/salones/salon_5_computo.tscn) · [salon_6_gimnasio.tscn](scenes/salones/salon_6_gimnasio.tscn)
+- **Shaders:** [pixel_transition.gdshader](shaders/pixel_transition.gdshader) · [fog_of_war.gdshader](shaders/fog_of_war.gdshader)
+
+---
+
+## 🗺️ Escenarios (`escenarios/`) y Planos BIM/CAD (`planos/`)
+- **Exteriores:** [nivel_1_acceso_laboratorio.png](escenarios/nivel_1_acceso_laboratorio.png) · [nivel_2_edificio_a_cafeteria.png](escenarios/nivel_2_edificio_a_cafeteria.png) · [nivel_3_plaza_civica_escalinata.png](escenarios/nivel_3_plaza_civica_escalinata.png) · [nivel_4_edificio_b.png](escenarios/nivel_4_edificio_b.png) · [nivel_5_edificio_c_computo.png](escenarios/nivel_5_edificio_c_computo.png) · [nivel_6_cancha_usos_multiples.png](escenarios/nivel_6_cancha_usos_multiples.png)
+- **Salones:** [salon_1_laboratorio.png](escenarios/salones/salon_1_laboratorio.png) · [salon_2_aula_a.png](escenarios/salones/salon_2_aula_a.png) · [salon_3_sala_civica.png](escenarios/salones/salon_3_sala_civica.png) · [salon_4_biblioteca.png](escenarios/salones/salon_4_biblioteca.png) · [salon_5_computo.png](escenarios/salones/salon_5_computo.png) · [salon_6_gimnasio.png](escenarios/salones/salon_6_gimnasio.png)
+- **Planos Interactivos:** [Maqueta 3D (plano_3d.html)](planos/plano_3d.html) · [Planos CAD 2D (planos_interactivos.html)](planos/planos_interactivos.html) · [Documento PDF CAD](planos/CEMSaD%2022%20ENTHAVI%20%E2%80%94%20Sistema%20CAD%20de%20Planos%20Arquitect%C3%B3nicos%20Interactivos%20(cm%20_%20cm%C2%B2).pdf)
+
+---
+
+## 🎨 Imágenes, Logos, Retratos, Sprites y Multimedia (`assets/`)
+- **Identidad y Fondos:** [icon.jpeg](icon.jpeg) · [banner.png](assets/banner.png) · [fondo.png](assets/background/fondo.png) · [end_reader.gif](assets/end_reader.gif)
+- **Logos:** [cobaem-logo.jpeg](assets/logos/cobaem-logo.jpeg) · [logo cobaem.png](assets/logos/logo%20cobaem.png) · [nuevo_logo_cobaem.jpeg](assets/logos/nuevo_logo_cobaem.jpeg)
+- **Retratos (`assets/portraits/`):** [player_masculino.png](assets/portraits/player_masculino.png) · [player_femenino.png](assets/portraits/player_femenino.png) · [mateo_laboratorio.png](assets/portraits/mateo_laboratorio.png) · [maria_cafeteria.png](assets/portraits/maria_cafeteria.png) · [valeria_plaza.png](assets/portraits/valeria_plaza.png) · [fernanda_biblioteca.png](assets/portraits/fernanda_biblioteca.png) · [diego_computo.png](assets/portraits/diego_computo.png) · [sofia_direccion.png](assets/portraits/sofia_direccion.png) · [alejandro_cancha.png](assets/portraits/alejandro_cancha.png) · [coordinador.png](assets/portraits/coordinador.png) · [guardian.png](assets/portraits/guardian.png) · [maestro_desinteres.png](assets/portraits/maestro_desinteres.png) · [maestro_desinteres_redeemed.png](assets/portraits/maestro_desinteres_redeemed.png)
+- **Sprites (`assets/sprites/`):** [player_idle.png](assets/sprites/player_idle.png) · [player_walk_left.png](assets/sprites/player_walk_left.png) · [player_walk_right.png](assets/sprites/player_walk_right.png) · [player_back.png](assets/sprites/player_back.png) · [player_attack.png](assets/sprites/player_attack.png) · [player_hurt.png](assets/sprites/player_hurt.png) · [ataque_fx.png](assets/sprites/ataque_fx.png) · [corazon_lleno.png](assets/sprites/corazon_lleno.png) · [corazon_vacio.png](assets/sprites/corazon_vacio.png) · [enemigo_acoso.png](assets/sprites/enemigo_acoso.png) · [enemigo_bullying.png](assets/sprites/enemigo_bullying.png) · [enemigo_groseria.png](assets/sprites/enemigo_groseria.png) · [meta.png](assets/sprites/meta.png) · [cobaem_mini.png](assets/sprites/cobaem_mini.png)
+- **Videos (`assets/video/`):** [video_presentacion.html](assets/video/video_presentacion.html) · [video_presentacion.mp4](assets/video/video_presentacion.mp4) · [escena_final_corazones.mp4](assets/video/escena_final_corazones.mp4) · [escena_final_corazones.ogv](assets/video/escena_final_corazones.ogv) · [creditos_readme_3x4.mp4](assets/video/creditos_readme_3x4.mp4) · [creditos_readme_3x4.ogv](assets/video/creditos_readme_3x4.ogv)
+- **Librerías Web (`assets/vendor/`):** [three.min.js](assets/vendor/three.min.js) · [OrbitControls.js](assets/vendor/OrbitControls.js) · [tween.umd.js](assets/vendor/tween.umd.js)
+
 
 ## 🤝 Contribución, 📜 Licencia y 🏛️ Reconocimientos
 

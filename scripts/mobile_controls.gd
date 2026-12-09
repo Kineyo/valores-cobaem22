@@ -3,6 +3,7 @@ class_name MobileControls
 
 signal pause_requested
 signal aim_vector_changed(aim_vec: Vector2)
+signal move_vector_changed(move_vec: Vector2)
 signal focus_toggled(enabled: bool)
 signal touch_mode_changed(touch_active: bool)
 
@@ -69,6 +70,7 @@ var _target_right_alpha: float = 0.0
 var is_active: bool = true
 
 var current_aim_vector: Vector2 = Vector2.ZERO
+var current_move_vector: Vector2 = Vector2.ZERO
 
 var _has_native_touch: bool = false
 var _emulate_touch_from_mouse: bool = false
@@ -646,11 +648,14 @@ func _update_left_stick(pos: Vector2) -> void:
 
 	var raw_ratio := diff.length() / joystick_radius
 	if raw_ratio < deadzone:
+		current_move_vector = Vector2.ZERO
 		_apply_analog_vector("move_left", "move_right", "move_up", "move_down", Vector2.ZERO)
 	else:
 		var remapped_mag := (raw_ratio - deadzone) / (1.0 - deadzone)
 		var dir := diff.normalized()
-		_apply_analog_vector("move_left", "move_right", "move_up", "move_down", dir * remapped_mag)
+		current_move_vector = dir * remapped_mag
+		_apply_analog_vector("move_left", "move_right", "move_up", "move_down", current_move_vector)
+	move_vector_changed.emit(current_move_vector)
 
 func _update_right_stick(pos: Vector2) -> void:
 	var diff := pos - _right_base
@@ -702,12 +707,14 @@ func _apply_single_axis(neg_action: String, pos_action: String, strength: float)
 func _reset_left_stick() -> void:
 	_left_touch_id = -1
 	_left_pos = _left_base
+	current_move_vector = Vector2.ZERO
 	Input.action_release("move_left")
 	Input.action_release("move_right")
 	Input.action_release("move_up")
 	Input.action_release("move_down")
 	if not _focus_toggled and InputMap.has_action("focus"):
 		Input.action_release("focus")
+	move_vector_changed.emit(Vector2.ZERO)
 	queue_redraw()
 
 func _reset_right_stick() -> void:

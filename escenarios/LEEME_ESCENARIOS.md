@@ -36,3 +36,11 @@ Todos los escenarios se generan de forma determinista mediante el script:
 ```bash
 python3 tools/generate_scenarios.py
 ```
+
+---
+
+## 🔗 Documentos Relacionados
+
+- [📚 Índice Central (index.md)](../index.md)
+- [🏠 README Principal](../README.md)
+- [🤖 Guía Técnica Maestra (AGENTS.md)](../AGENTS.md)

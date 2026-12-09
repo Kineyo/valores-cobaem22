@@ -95,6 +95,7 @@ var _graze_boost_timer: float = 0.0
 var _core_redraw_accum: float = 0.0
 var _was_drawing_core: bool = false
 var mobile_aim_vector: Vector2 = Vector2.ZERO
+var mobile_move_vector: Vector2 = Vector2.ZERO
 var held_item: String = ""
 
 @onready var sprite: Sprite2D = $Sprite2D
@@ -296,14 +297,14 @@ func _physics_process(delta: float) -> void:
 	if need_redraw:
 		queue_redraw()
 
-	var input_vector := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input_vector := mobile_move_vector if mobile_move_vector.length_squared() > 0.0001 else Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
 	var joy_aim := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	var mouse_firing := (not MobileControls.is_touch_device()) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and is_inside_tree()
-	if joy_aim.length_squared() > 0.08:
-		aim_vector = joy_aim
-	elif mobile_aim_vector.length_squared() > 0.08:
+	if mobile_aim_vector.length_squared() > 0.0001:
 		aim_vector = mobile_aim_vector
+	elif joy_aim.length_squared() > 0.08:
+		aim_vector = joy_aim
 	elif mouse_firing:
 		var to_mouse := get_global_mouse_position() - (global_position + Vector2(0.0, -14.0))
 		aim_vector = to_mouse.normalized() if to_mouse.length_squared() > 16.0 else Vector2.ZERO

@@ -271,4 +271,12 @@ git status --short
 
 ---
 
+## 🔗 Documentos Relacionados
+
+- [📚 Índice Central (index.md)](index.md)
+- [🏠 README Principal](README.md)
+- [🗺️ Escenarios a Escala Real (LEEME_ESCENARIOS.md)](escenarios/LEEME_ESCENARIOS.md)
+
+---
+
 *Documento mantenido para la interoperabilidad de agentes de inteligencia artificial y la comunidad educativa de CEMSaD 22 ENTHAVI.*

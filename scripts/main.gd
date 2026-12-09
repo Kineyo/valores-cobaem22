@@ -81,6 +81,9 @@ func _ready() -> void:
 	if hud.mobile_controls and hud.mobile_controls.has_signal("aim_vector_changed"):
 		if not hud.mobile_controls.aim_vector_changed.is_connected(_on_mobile_aim_changed):
 			hud.mobile_controls.aim_vector_changed.connect(_on_mobile_aim_changed)
+	if hud.mobile_controls and hud.mobile_controls.has_signal("move_vector_changed"):
+		if not hud.mobile_controls.move_vector_changed.is_connected(_on_mobile_move_changed):
+			hud.mobile_controls.move_vector_changed.connect(_on_mobile_move_changed)
 	var diff_text: String = str(gs.difficulty_name()) if (gs and gs.has_method("difficulty_name")) else "Normal"
 	hud.set_difficulty_text(diff_text)
 
@@ -613,6 +616,10 @@ func _on_use_item_requested() -> void:
 func _on_mobile_aim_changed(aim_vec: Vector2) -> void:
 	if active_level and active_level.player and is_instance_valid(active_level.player):
 		active_level.player.mobile_aim_vector = aim_vec
+
+func _on_mobile_move_changed(move_vec: Vector2) -> void:
+	if active_level and active_level.player and is_instance_valid(active_level.player):
+		active_level.player.mobile_move_vector = move_vec
 
 func _get_unlocked_ally_names(stage_count: int) -> Array[String]:
 	var all_names: Array[String] = ["Mateo", "María", "Valeria", "Fernanda", "Diego", "Sofía", "Alejandro"]
