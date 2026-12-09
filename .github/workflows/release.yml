@@ -95,10 +95,6 @@ jobs:
           fi
 
           KEYSTORE_FILE="$(pwd)/debug.keystore"
-          sed -i "s|^keystore/debug=.*|keystore/debug=\"${KEYSTORE_FILE}\"|" export_presets.cfg
-          sed -i 's|^keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|' export_presets.cfg
-          sed -i 's|^keystore/debug_password=.*|keystore/debug_password="android"|' export_presets.cfg
-
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "$(pwd)/release.keystore"
             RELEASE_KEYSTORE="$(pwd)/release.keystore"
@@ -110,9 +106,44 @@ jobs:
             RELEASE_PASS="android"
           fi
 
-          sed -i "s|^keystore/release=.*|keystore/release=\"${RELEASE_KEYSTORE}\"|" export_presets.cfg
-          sed -i "s|^keystore/release_user=.*|keystore/release_user=\"${RELEASE_USER}\"|" export_presets.cfg
-          sed -i "s|^keystore/release_password=.*|keystore/release_password=\"${RELEASE_PASS}\"|" export_presets.cfg
+          python3 - "${KEYSTORE_FILE}" "${RELEASE_KEYSTORE}" "${RELEASE_USER}" "${RELEASE_PASS}" << 'PYEOF'
+          import sys
+          debug_ks, rel_ks, rel_user, rel_pass = sys.argv[1:5]
+          with open("export_presets.cfg", "r", encoding="utf-8") as f:
+              text = f.read()
+          lines = text.splitlines(True)
+          out = []
+          in_android = False
+          in_android_opts = False
+          injected = False
+          ks_block = (
+              f'keystore/debug="{debug_ks}"\n'
+              f'keystore/debug_user="androiddebugkey"\n'
+              f'keystore/debug_password="android"\n'
+              f'keystore/release="{rel_ks}"\n'
+              f'keystore/release_user="{rel_user}"\n'
+              f'keystore/release_password="{rel_pass}"\n'
+          )
+          for line in lines:
+              s = line.strip()
+              if s.startswith("[preset.") and not s.endswith(".options]"):
+                  if in_android_opts and not injected:
+                      out.append(ks_block)
+                      injected = True
+                  in_android = False
+                  in_android_opts = False
+              elif s == 'name="Android"':
+                  in_android = True
+              elif in_android and s.startswith("[preset.") and s.endswith(".options]"):
+                  in_android_opts = True
+              if in_android_opts and s.startswith("keystore/"):
+                  continue
+              out.append(line)
+          if in_android_opts and not injected:
+              out.append(ks_block)
+          with open("export_presets.cfg", "w", encoding="utf-8") as f:
+              f.writelines(out)
+          PYEOF
           
           ANDROID_SDK_PATH="${ANDROID_HOME:-/usr/lib/android-sdk}"
           JAVA_PATH="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(which javac 2>/dev/null || which java 2>/dev/null || echo '/usr/bin/java')")")")}"
