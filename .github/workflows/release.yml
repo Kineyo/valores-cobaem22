@@ -96,10 +96,11 @@ jobs:
 
           KEYSTORE_FILE="$(pwd)/debug.keystore"
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
-            echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "$(pwd)/release.keystore"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d ' \n\r' | base64 -d > "$(pwd)/release.keystore"
             RELEASE_KEYSTORE="$(pwd)/release.keystore"
             RELEASE_USER="${ANDROID_KEYSTORE_USER:-androidrelease}"
             RELEASE_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            keytool -list -keystore "${RELEASE_KEYSTORE}" -storepass "${RELEASE_PASS}" >/dev/null
           else
             RELEASE_KEYSTORE="${KEYSTORE_FILE}"
             RELEASE_USER="androiddebugkey"
