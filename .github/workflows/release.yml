@@ -106,44 +106,23 @@ jobs:
             RELEASE_PASS="android"
           fi
 
-          python3 - "${KEYSTORE_FILE}" "${RELEASE_KEYSTORE}" "${RELEASE_USER}" "${RELEASE_PASS}" << 'PYEOF'
-          import sys
-          debug_ks, rel_ks, rel_user, rel_pass = sys.argv[1:5]
-          with open("export_presets.cfg", "r", encoding="utf-8") as f:
-              text = f.read()
-          lines = text.splitlines(True)
-          out = []
-          in_android = False
-          in_android_opts = False
-          injected = False
-          ks_block = (
-              f'keystore/debug="{debug_ks}"\n'
-              f'keystore/debug_user="androiddebugkey"\n'
-              f'keystore/debug_password="android"\n'
-              f'keystore/release="{rel_ks}"\n'
-              f'keystore/release_user="{rel_user}"\n'
-              f'keystore/release_password="{rel_pass}"\n'
-          )
-          for line in lines:
-              s = line.strip()
-              if s.startswith("[preset.") and not s.endswith(".options]"):
-                  if in_android_opts and not injected:
-                      out.append(ks_block)
-                      injected = True
-                  in_android = False
-                  in_android_opts = False
-              elif s == 'name="Android"':
-                  in_android = True
-              elif in_android and s.startswith("[preset.") and s.endswith(".options]"):
-                  in_android_opts = True
-              if in_android_opts and s.startswith("keystore/"):
-                  continue
-              out.append(line)
-          if in_android_opts and not injected:
-              out.append(ks_block)
-          with open("export_presets.cfg", "w", encoding="utf-8") as f:
-              f.writelines(out)
-          PYEOF
+          awk -v dbg="${KEYSTORE_FILE}" -v rel="${RELEASE_KEYSTORE}" -v usr="${RELEASE_USER}" -v pwd="${RELEASE_PASS}" '
+            /^\[preset\.[0-9]+\]$/ { in_and=0; in_opts=0 }
+            /^name="Android"$/ { in_and=1 }
+            in_and && /^\[preset\.[0-9]+\.options\]$/ {
+              in_opts=1
+              print
+              print "keystore/debug=\"" dbg "\""
+              print "keystore/debug_user=\"androiddebugkey\""
+              print "keystore/debug_password=\"android\""
+              print "keystore/release=\"" rel "\""
+              print "keystore/release_user=\"" usr "\""
+              print "keystore/release_password=\"" pwd "\""
+              next
+            }
+            in_opts && /^keystore\// { next }
+            { print }
+          ' export_presets.cfg > export_presets.cfg.tmp && mv export_presets.cfg.tmp export_presets.cfg
           
           ANDROID_SDK_PATH="${ANDROID_HOME:-/usr/lib/android-sdk}"
           JAVA_PATH="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(which javac 2>/dev/null || which java 2>/dev/null || echo '/usr/bin/java')")")")}"
