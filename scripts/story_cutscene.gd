@@ -434,38 +434,38 @@ func _on_portrait_draw() -> void:
 		frame_col = Color(0.55, 0.72, 0.92)
 		bg_top = Color(0.20, 0.24, 0.34, 1.0)
 
-	portrait_canvas.draw_rect(Rect2(Vector2.ZERO, size), bg_top)
-	portrait_canvas.draw_rect(Rect2(Vector2(0.0, size.y * 0.58), Vector2(size.x, size.y * 0.42)), Color(0.18, 0.20, 0.28, 1.0))
-	portrait_canvas.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), frame_col, false, 2.0)
-	portrait_canvas.draw_rect(Rect2(Vector2(5, 5), size - Vector2(10, 10)), Color(0.48, 0.14, 0.22, 0.85), false, 1.0)
+	portrait_canvas.draw_rect(Rect2(Vector2.ZERO, canvas_size), bg_top)
+	portrait_canvas.draw_rect(Rect2(Vector2(0.0, canvas_size.y * 0.58), Vector2(canvas_size.x, canvas_size.y * 0.42)), Color(0.18, 0.20, 0.28, 1.0))
+	portrait_canvas.draw_rect(Rect2(Vector2(2, 2), canvas_size - Vector2(4, 4)), frame_col, false, 2.0)
+	portrait_canvas.draw_rect(Rect2(Vector2(5, 5), canvas_size - Vector2(10, 10)), Color(0.48, 0.14, 0.22, 0.85), false, 1.0)
 
 	var p := _current_portrait_id.to_lower()
 
 	var portrait_png := _get_portrait_texture(p)
 	if portrait_png:
 		var inner_pad := 6.0
-		var box_w := maxf(8.0, size.x - inner_pad * 2.0)
-		var box_h := maxf(8.0, size.y - inner_pad * 2.0)
+		var box_w := maxf(8.0, canvas_size.x - inner_pad * 2.0)
+		var box_h := maxf(8.0, canvas_size.y - inner_pad * 2.0)
 		var tex_sz := portrait_png.get_size()
 		var tw := maxf(1.0, tex_sz.x)
 		var th := maxf(1.0, tex_sz.y)
 		var sc := minf(box_w / tw, box_h / th)
 		var draw_w := tw * sc
 		var draw_h := th * sc
-		var dst_x := (size.x - draw_w) * 0.5 + _portrait_draw_offset.x
-		var dst_y := size.y - inner_pad - draw_h + _portrait_draw_offset.y
+		var dst_x := (canvas_size.x - draw_w) * 0.5 + _portrait_draw_offset.x
+		var dst_y := canvas_size.y - inner_pad - draw_h + _portrait_draw_offset.y
 		var tint := Color(0.88, 0.90, 0.98) if _current_emotion in ["sad", "scared"] else Color.WHITE
 		portrait_canvas.draw_texture_rect(portrait_png, Rect2(dst_x, dst_y, draw_w, draw_h), false, tint)
 		return
 
 	if "player" in p or "guardian" in p or "guardiana" in p:
 		var is_fem_draw := _is_female_selected()
-		portrait_canvas.draw_rect(Rect2(cx - 30, size.y - 32, 60, 30), Color(0.48, 0.12, 0.20))
-		portrait_canvas.draw_polygon(PackedVector2Array([Vector2(cx - 10, size.y - 32), Vector2(cx + 10, size.y - 32), Vector2(cx, size.y - 18)]), [Color(0.95, 0.95, 0.95)])
+		portrait_canvas.draw_rect(Rect2(cx - 30, canvas_size.y - 32, 60, 30), Color(0.48, 0.12, 0.20))
+		portrait_canvas.draw_polygon(PackedVector2Array([Vector2(cx - 10, canvas_size.y - 32), Vector2(cx + 10, canvas_size.y - 32), Vector2(cx, canvas_size.y - 18)]), [Color(0.95, 0.95, 0.95)])
 		if is_fem_draw:
-			portrait_canvas.draw_rect(Rect2(cx - 8, size.y - 28, 16, 6), Color(0.90, 0.75, 0.25))
+			portrait_canvas.draw_rect(Rect2(cx - 8, canvas_size.y - 28, 16, 6), Color(0.90, 0.75, 0.25))
 		else:
-			portrait_canvas.draw_rect(Rect2(cx - 3, size.y - 28, 6, 18), Color(0.90, 0.75, 0.25))
+			portrait_canvas.draw_rect(Rect2(cx - 3, canvas_size.y - 28, 6, 18), Color(0.90, 0.75, 0.25))
 		portrait_canvas.draw_rect(Rect2(cx - 20, cy - 24, 40, 38), Color(0.95, 0.78, 0.62))
 		portrait_canvas.draw_rect(Rect2(cx - 24, cy - 36, 48, 18), Color(0.28, 0.16, 0.10))
 		var lock_h := 34.0 if is_fem_draw else 20.0

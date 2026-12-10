@@ -110,6 +110,7 @@ func _run(action: Callable, custom_cover: float = -1.0, custom_reveal: float = -
 	var epoch := _run_epoch
 	var c_time := maxf(0.05, custom_cover if custom_cover > 0.0 else cover_time)
 	var r_time := maxf(0.05, custom_reveal if custom_reveal > 0.0 else reveal_time)
+	_rect.visible = true
 	_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	if _logo_rect and not show_logo:
 		_logo_rect.modulate.a = 0.0

@@ -125,6 +125,7 @@ func _show_story_cutscene(cutscene_data: Dictionary, on_complete: Callable) -> v
 			on_complete.call()
 		return
 	_ensure_nodes()
+	_clear_transition_curtain()
 	var epoch := _transition_epoch
 	if active_cutscene and is_instance_valid(active_cutscene):
 		if active_cutscene.get_parent():
